@@ -3,7 +3,7 @@
  */
 
 import { LedgerData, Account, Directive, Posting } from "../types";
-import { uid } from "../format";
+import { uid, localDate } from "../format";
 import {
   calculateBalances,
   getBalancesByType,
@@ -23,7 +23,7 @@ export function getLedgerYear(name: string, ledger: LedgerData, startMonth: numb
   const year = /^(\d{4})\.(?:beancount|bean|ledger)$/i.exec(name);
   if (year) return Number(year[1]);
   const last = ledger.transactions.reduce((date, txn) => txn.date > date ? txn.date : date, "");
-  return getFiscalYear(last || new Date().toISOString().slice(0, 10), startMonth);
+  return getFiscalYear(last || localDate(), startMonth);
 }
 
 /** Get the date range for a fiscal year */
@@ -64,11 +64,17 @@ export function carryForward(
 ): LedgerData {
   const { start } = getFiscalYearRange(newYear, startMonth);
   const end = getFiscalYearRange(newYear - 1, startMonth).end;
-  const byType = getBalancesByType(calculateBalances(oldLedger, end));
+  const balances = calculateBalances(oldLedger, end);
+  const byType = getBalancesByType(balances);
   const retained = "Equity:RetainedEarnings";
-  const accounts: Account[] = oldLedger.accounts.map(account => ({
-    ...account, openDate: start, closeDate: undefined,
-  }));
+  const nonzero = new Set(balances.filter(b => Object.values(b.balances).some(v => v !== 0)).map(b => b.account));
+  const accounts: Account[] = oldLedger.accounts
+    .filter(a => !a.closeDate || a.closeDate >= start || nonzero.has(a.name))
+    .map(a => ({
+      ...a,
+      openDate: a.openDate > start ? a.openDate : start,
+      closeDate: a.closeDate && a.closeDate >= start ? a.closeDate : undefined,
+    }));
   const openings = new Map<string, Posting[]>();
   const earnings = new Map<string, number>();
   for (const type of ["Assets", "Liabilities", "Equity", "Income", "Expenses"] as const) {
@@ -101,8 +107,11 @@ export function carryForward(
   }
   const directives: Directive[] = [
     { type: "option", key: "operating_currency", value: currency },
-    ...accounts.map((a): Directive => ({ type: "open", date: start, account: a.name, currencies: a.currencies })),
+    ...accounts.map((a): Directive => ({ type: "open", date: a.openDate, account: a.name, currencies: a.currencies })),
   ];
+  for (const a of accounts) {
+    if (a.closeDate) directives.push({ type: "close", date: a.closeDate, account: a.name });
+  }
   const transactions: LedgerData["transactions"] = [];
   for (const postings of openings.values()) {
     const txn = {

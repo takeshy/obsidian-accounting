@@ -4,10 +4,10 @@
 
 import * as React from "react";
 import { t, tAccount } from "../i18n";
-import { useStore } from "../store";
+import { useDisplayDate, useStore } from "../store";
 import { ReportType, LedgerData, AccountBalance, TransactionMetadataEntry } from "../types";
 import { removeTransaction } from "../core/ledger";
-import { formatNum, currencyLabel } from "../format";
+import { formatNum, currencyLabel, localDate } from "../format";
 
 import {
   generateBalanceSheet,
@@ -38,7 +38,7 @@ export function MainView() {
   }
 
   const currency = settings.defaultCurrency;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   const tabs: { key: ReportType; label: string }[] = [
     { key: "dashboard", label: t("report.dashboard") },
@@ -171,6 +171,7 @@ export function MainView() {
 
 /** Journal (transaction list) view */
 function JournalView({ ledger }: { ledger: LedgerData }) {
+  const displayDate = useDisplayDate();
   const store = useStore();
   const { filterDateFrom, filterDateTo, filterQuery, filterAccount, settings, saveLedger, setState } = store;
 
@@ -224,7 +225,7 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
         return (
         <div key={txn.id} className={`accounting-txn-card ${txn.flag === "!" ? "accounting-txn-pending" : ""}`}>
           <div className="accounting-txn-header">
-            <span className="accounting-txn-date">{txn.date}</span>
+            <span className="accounting-txn-date">{displayDate(txn.date)}</span>
             <span className={`accounting-txn-flag ${txn.flag === "!" ? "accounting-flag-pending" : ""}`}>
               {txn.flag}
             </span>
@@ -232,6 +233,7 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
             <span className="accounting-txn-narration">{txn.narration}</span>
             <button
               className="accounting-btn accounting-btn-sm"
+              disabled={txn.generatedPad}
               onClick={() => setState({ editingTxnId: txn.id })}
               title={t("edit")}
             >
@@ -239,6 +241,7 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
             </button>
             <button
               className="accounting-btn accounting-btn-sm accounting-btn-danger"
+              disabled={txn.generatedPad}
               onClick={() => handleDelete(txn.id)}
               title={t("delete")}
             >
@@ -285,9 +288,10 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
 
 /** Balance sheet view */
 function BalanceSheetView({ report, decimals }: { report: BalanceSheetReport; decimals: number }) {
+  const displayDate = useDisplayDate();
   return (
     <div className="accounting-report">
-      <h3>{t("report.balanceSheet")} ({report.date})</h3>
+      <h3>{t("report.balanceSheet")} ({displayDate(report.date)})</h3>
       <div className="accounting-report-section">
         <h4>{t("account.assets")}</h4>
         <AccountBalanceList balances={report.assets} currencyCode={report.currency} decimals={decimals} />
@@ -320,9 +324,10 @@ function BalanceSheetView({ report, decimals }: { report: BalanceSheetReport; de
 
 /** Income statement view */
 function IncomeStatementView({ report, decimals }: { report: IncomeStatementReport; decimals: number }) {
+  const displayDate = useDisplayDate();
   return (
     <div className="accounting-report">
-      <h3>{t("report.incomeStatement")} ({report.dateFrom} ~ {report.dateTo})</h3>
+      <h3>{t("report.incomeStatement")} ({displayDate(report.dateFrom)} ~ {displayDate(report.dateTo)})</h3>
       <div className="accounting-report-section">
         <h4>{t("account.income")}</h4>
         <AccountBalanceList balances={report.income} currencyCode={report.currency} decimals={decimals} negate />
@@ -353,9 +358,10 @@ function IncomeStatementView({ report, decimals }: { report: IncomeStatementRepo
 
 /** Trial balance view */
 function TrialBalanceView({ report, decimals }: { report: TrialBalanceReport; decimals: number }) {
+  const displayDate = useDisplayDate();
   return (
     <div className="accounting-report">
-      <h3>{t("report.trialBalance")} ({report.date})</h3>
+      <h3>{t("report.trialBalance")} ({displayDate(report.date)})</h3>
       <table className="accounting-table">
         <thead>
           <tr>
@@ -425,6 +431,7 @@ function AccountBalanceList({
 
 /** Consumption tax report view */
 function ConsumptionTaxView({ report, decimals }: { report: ConsumptionTaxReport; decimals: number }) {
+  const displayDate = useDisplayDate();
   function TaxSection({ title, data }: { title: string; data: ConsumptionTaxReport["sales"] }) {
     return (
       <div className="accounting-report-section">
@@ -473,7 +480,7 @@ function ConsumptionTaxView({ report, decimals }: { report: ConsumptionTaxReport
 
   return (
     <div className="accounting-report">
-      <h3>{t("report.consumptionTax")} ({report.dateFrom} ~ {report.dateTo})</h3>
+      <h3>{t("report.consumptionTax")} ({displayDate(report.dateFrom)} ~ {displayDate(report.dateTo)})</h3>
       <TaxSection title={t("tax.sales")} data={report.sales} />
       <TaxSection title={t("tax.purchases")} data={report.purchases} />
       <div className="accounting-report-grand-total">
@@ -502,6 +509,7 @@ function GeneralLedgerView({
   decimals: number;
   initialAccount?: string;
 }) {
+  const displayDate = useDisplayDate();
   const { setState } = useStore();
   const [selectedAccount, setSelectedAccount] = React.useState(initialAccount || "");
 
@@ -520,7 +528,7 @@ function GeneralLedgerView({
 
   return (
     <div className="accounting-report">
-      <h3>{t("report.generalLedger")} ({dateFrom} ~ {dateTo})</h3>
+      <h3>{t("report.generalLedger")} ({displayDate(dateFrom)} ~ {displayDate(dateTo)})</h3>
 
       <div className="accounting-ledger-selector">
         <select
@@ -580,7 +588,7 @@ function GeneralLedgerView({
                   className="accounting-ledger-row"
                   onClick={() => setState({ editingTxnId: entry.txnId })}
                 >
-                  <td className="accounting-txn-date">{entry.date}</td>
+                  <td className="accounting-txn-date">{displayDate(entry.date)}</td>
                   <td className="accounting-ledger-counterpart">
                     {entry.counterpart.split(", ").map((c) => tAccount(c)).join(", ")}
                   </td>
@@ -643,6 +651,7 @@ function SubsidiaryLedgerView({
   currency: string;
   decimals: number;
 }) {
+  const displayDate = useDisplayDate();
   const { setState } = useStore();
   const [selectedPayee, setSelectedPayee] = React.useState("");
 
@@ -659,7 +668,7 @@ function SubsidiaryLedgerView({
 
   return (
     <div className="accounting-report">
-      <h3>{t("report.subsidiaryLedger")} ({dateFrom} ~ {dateTo})</h3>
+      <h3>{t("report.subsidiaryLedger")} ({displayDate(dateFrom)} ~ {displayDate(dateTo)})</h3>
 
       <div className="accounting-ledger-selector">
         <select
@@ -709,7 +718,7 @@ function SubsidiaryLedgerView({
                   className="accounting-ledger-row"
                   onClick={() => setState({ editingTxnId: entry.txnId })}
                 >
-                  <td className="accounting-txn-date">{entry.date}</td>
+                  <td className="accounting-txn-date">{displayDate(entry.date)}</td>
                   <td>{tAccount(entry.account)}</td>
                   <td>{entry.narration}</td>
                   <td style={{ textAlign: "right" }} className="accounting-mono">

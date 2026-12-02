@@ -40,6 +40,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
   }, []);
 
   async function handleSave() {
+    if (!/^[A-Z][A-Z0-9]*$/.test(settings.defaultCurrency)) return void new Notice(t("settings.invalidCurrency"));
     try {
       await props.api.storage.set("accountingSettings", settings);
       new Notice(t("settings.saved"));

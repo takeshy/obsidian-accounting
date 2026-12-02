@@ -6,6 +6,7 @@ import {
 } from "obsidian";
 import { readLedger, writeLedger } from "./core/document";
 import { getFiscalYear, getFiscalYearFileName } from "./core/fiscal";
+import { localDate } from "./format";
 import { format } from "./core/formatter";
 import { createEmptyLedger } from "./core/ledger";
 import { getDefaultTemplates } from "./core/templates";
@@ -94,7 +95,7 @@ export default class AccountingPlugin extends Plugin {
   }
   createDialog() {
     const settings = this.preferences.accountingSettings;
-    const year = getFiscalYear(new Date().toISOString().slice(0, 10), settings.fiscalYearStartMonth);
+    const year = getFiscalYear(localDate(), settings.fiscalYearStartMonth);
     let name = getFiscalYearFileName(year, settings.directory);
     const modal = new Modal(this.app);
     modal.setTitle(label("Create ledger", "帳簿を作成"));
@@ -150,6 +151,7 @@ class LedgerView extends FileView {
   private root?: Root;
   private session?: { file: TFile; doc: Document; pending?: string };
   private revision = 0;
+  private readRequest = 0;
   constructor(leaf: WorkspaceLeaf, private plugin: AccountingPlugin) { super(leaf); }
   getViewType() { return VIEW; }
   getIcon() { return "book-open"; }
@@ -163,11 +165,12 @@ class LedgerView extends FileView {
   }
   async onLoadFile(file: TFile) { await this.refresh(file); }
   async onRename(file: TFile) { if (this.session?.file === file) this.render(); }
-  async onUnloadFile() { this.session = undefined; this.root?.render(null); }
-  protected async onClose() { this.session = undefined; this.root?.unmount(); this.root = undefined; }
+  async onUnloadFile() { this.readRequest++; this.session = undefined; this.root?.render(null); }
+  protected async onClose() { this.readRequest++; this.session = undefined; this.root?.unmount(); this.root = undefined; }
   private async refresh(file: TFile) {
+    const request = ++this.readRequest;
     const text = await this.app.vault.read(file);
-    if (file !== this.file) return;
+    if (request !== this.readRequest || file !== this.file) return;
     if (this.session?.file === file && (text === this.session.doc.text || text === this.session.pending)) return;
     this.session = { file, doc: readLedger(text) };
     this.revision++;
@@ -179,7 +182,7 @@ class LedgerView extends FileView {
     const { file, doc } = session;
     const save = async (next: LedgerData) => {
       try {
-        if (session !== this.session || session.doc !== doc || session.pending !== undefined) throw new Error(label("The ledger has changed. Retry your edit.", "帳簿が変更されました。もう一度編集してください。"));
+        if (file !== this.file || session !== this.session || session.doc !== doc || session.pending !== undefined) throw new Error(label("The ledger has changed. Retry your edit.", "帳簿が変更されました。もう一度編集してください。"));
         const text = writeLedger(doc, next, this.plugin.snapshot().accountingSettings.decimalPlaces);
         session.pending = text;
         try {

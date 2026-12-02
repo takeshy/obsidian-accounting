@@ -33,6 +33,10 @@ const translations: Record<string, Record<string, string>> = {
     "account.equity.short": "EQU",
 
     // Transaction
+    "file.parseError": "Cannot carry forward: could not read line {0}.",
+    "txn.invalid": "Choose an open account for each posting and enter the transaction date.",
+    "file.changed": "The ledger changed or is being saved. Reopen it and retry.",
+    "settings.invalidCurrency": "Enter a currency code such as JPY or USD.",
     "txn.new": "New Transaction",
     "txn.edit": "Edit Transaction",
     "txn.payee": "Payee",
@@ -311,6 +315,10 @@ const translations: Record<string, Record<string, string>> = {
     "account.equity.short": "純資",
 
     // Transaction
+    "file.parseError": "{0} 行目を読み取れないため年度繰越ができません。",
+    "txn.invalid": "各明細の勘定科目と仕訳の日付を指定してください。",
+    "file.changed": "帳簿が変更されたか、保存中です。開き直して再試行してください。",
+    "settings.invalidCurrency": "JPY や USD などの通貨コードを入力してください。",
     "txn.new": "新規取引",
     "txn.edit": "取引を編集",
     "txn.payee": "取引先",

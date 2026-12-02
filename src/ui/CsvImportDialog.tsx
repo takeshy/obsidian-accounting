@@ -1,3 +1,4 @@
+import { useDisplayDate } from "../store";
 import { Notice } from "obsidian";
 /**
  * CsvImportDialog - Modal dialog for importing bank CSV files.
@@ -8,13 +9,15 @@ import { t, tFormat, tAccount } from "../i18n";
 import { LedgerData, AccountingSettings } from "../types";
 import {
   BANK_PRESETS,
-  BankFormatPreset,
+  rowToTransaction,
   ParsedRow,
   decodeFile,
   detectFormat,
   parseCSV,
   importRows,
 } from "../core/csv-import";
+
+import { checkDuplicates } from "../core/dedup";
 
 interface CsvImportDialogProps {
   ledger: LedgerData;
@@ -26,6 +29,7 @@ interface CsvImportDialogProps {
 type Step = "file" | "preview";
 
 export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImportDialogProps) {
+  const displayDate = useDisplayDate();
   const [step, setStep] = React.useState<Step>("file");
   const [presetId, setPresetId] = React.useState("generic");
   const [bankAccount, setBankAccount] = React.useState("");
@@ -66,7 +70,7 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
       setFileBuffer(buffer);
 
       // Auto-detect format from first line
-      const text = decodeFile(buffer, "UTF-8");
+      const text = decodeFile(buffer, "Shift_JIS");
       const firstLine = text.split(/\r?\n/)[0] || "";
       const detected = detectFormat(firstLine);
       if (detected) setPresetId(detected);
@@ -87,14 +91,17 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
         setError(t("import.noData"));
         return;
       }
-      setRows(parsed.map(row => ({
+      const candidates = parsed.map(row => ({ ...rowToTransaction(row, bankAccount, settings.defaultCurrency), id: "" }));
+      const duplicates = checkDuplicates(ledger.transactions, candidates);
+      setRows(parsed.map((row, i) => ({
         ...row,
+        enabled: !duplicates[i].isDuplicate,
         counterpartAccount: ledger.accounts.some(a => a.name === row.counterpartAccount && a.name !== bankAccount)
           ? row.counterpartAccount : "",
       })));
       setStep("preview");
-    } catch {
-      setError(t("import.noData"));
+    } catch (error) {
+      setError(error instanceof Error ? error.message : t("import.noData"));
     }
   }
 
@@ -182,13 +189,13 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
                             onChange={() => handleRowToggle(i)}
                           />
                         </td>
-                        <td>{row.date}</td>
+                        <td>{displayDate(row.date)}</td>
                         <td>{row.description}</td>
-                        <td style={{ textAlign: "right" }} className={row.withdrawal > 0 ? "accounting-negative" : ""}>
-                          {row.withdrawal > 0 ? row.withdrawal.toLocaleString() : ""}
+                        <td style={{ textAlign: "right" }} className={row.withdrawal !== 0 ? "accounting-negative" : ""}>
+                          {row.withdrawal !== 0 ? row.withdrawal.toLocaleString() : ""}
                         </td>
                         <td style={{ textAlign: "right" }}>
-                          {row.deposit > 0 ? row.deposit.toLocaleString() : ""}
+                          {row.deposit !== 0 ? row.deposit.toLocaleString() : ""}
                         </td>
                         <td>
                           <select
