@@ -1,0 +1,1203 @@
+/* Accounting Plugin Styles */
+
+.accounting-panel,
+.accounting-main,
+.accounting-settings {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  color: var(--text-normal);
+  padding: 12px;
+}
+
+.accounting-panel h3,
+.accounting-main h3,
+.accounting-settings h3 {
+  margin: 0 0 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.accounting-panel h4,
+.accounting-main h4 {
+  margin: 12px 0 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Buttons */
+.accounting-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.accounting-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.accounting-btn-primary {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: #fff;
+}
+
+.accounting-btn-primary:hover {
+  background: var(--interactive-accent-hover);
+}
+
+.accounting-btn-sm {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.accounting-btn-danger {
+  color: #ef4444;
+  border-color: #ef4444;
+}
+
+.accounting-btn-danger:hover {
+  background: #ef4444;
+  color: #fff;
+}
+
+/* Actions bar */
+.accounting-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+/* Stats */
+.accounting-stats {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.accounting-stat {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  background: var(--background-primary);
+  border-radius: 6px;
+  flex: 1;
+}
+
+.accounting-stat-button {
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.accounting-stat-button:hover {
+  background: var(--background-secondary);
+}
+
+.accounting-stat-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.accounting-stat-value {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* Forms */
+.accounting-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.accounting-form label {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.accounting-form input[type="text"],
+.accounting-form input[type="number"],
+.accounting-form input[type="date"],
+.accounting-form select {
+  padding: 6px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 13px;
+}
+
+.accounting-form input:focus,
+.accounting-form select:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+.accounting-form-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* Posting row */
+.accounting-posting-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.accounting-posting-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Account list */
+.accounting-account-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.accounting-account-list-modal {
+  max-height: 60vh;
+}
+
+.accounting-empty-state {
+  padding: 10px 8px;
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.accounting-recent-txn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.accounting-recent-txn-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+}
+
+.accounting-recent-txn-item:hover {
+  background: var(--background-secondary);
+}
+
+.accounting-recent-txn-date,
+.accounting-recent-txn-amount {
+  font-family: "SF Mono", "Menlo", monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.accounting-recent-txn-date {
+  color: var(--text-accent);
+}
+
+.accounting-recent-txn-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.accounting-recent-txn-payee {
+  color: var(--text-accent);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accounting-recent-txn-narration {
+  color: var(--text-normal);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accounting-recent-txn-accounts {
+  color: var(--text-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accounting-recent-txn-amount {
+  color: var(--text-warning);
+}
+
+.accounting-balance-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.accounting-balance-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+}
+
+.accounting-balance-item:hover {
+  background: var(--background-secondary);
+}
+
+.accounting-balance-date,
+.accounting-balance-amount {
+  font-family: "SF Mono", "Menlo", monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.accounting-balance-date {
+  color: var(--text-accent);
+}
+
+.accounting-balance-account {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accounting-balance-amount {
+  color: var(--text-warning);
+}
+
+.accounting-account-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.accounting-account-item-clickable {
+  cursor: pointer;
+}
+
+.accounting-account-item:hover {
+  background: var(--background-secondary);
+}
+
+.accounting-account-type {
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  min-width: 28px;
+  text-align: center;
+}
+
+.accounting-type-assets { background: #065f46; color: var(--text-success); }
+.accounting-type-liabilities { background: #7f1d1d; color: var(--text-error); }
+.accounting-type-income { background: var(--background-modifier-active-hover); color: var(--text-accent); }
+.accounting-type-expenses { background: #78350f; color: var(--text-warning); }
+.accounting-type-equity { background: #3b0764; color: var(--text-accent); }
+
+.accounting-account-name {
+  font-size: 12px;
+  word-break: break-all;
+}
+
+/* Errors */
+.accounting-errors {
+  margin-bottom: 12px;
+}
+
+.accounting-error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  margin-bottom: 2px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.accounting-error-action {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.accounting-error-action:hover {
+  background: var(--background-modifier-hover);
+}
+
+.accounting-error-error {
+  background: #7f1d1d;
+  color: var(--text-error);
+}
+
+.accounting-error-warning {
+  background: #78350f;
+  color: var(--text-warning);
+}
+
+/* Tabs */
+.accounting-tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.accounting-tab {
+  padding: 8px 16px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.accounting-tab:hover {
+  color: var(--text-normal);
+}
+
+.accounting-tab-active {
+  color: var(--text-normal);
+  border-bottom-color: var(--interactive-accent);
+}
+
+/* Filters */
+.accounting-filters {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.accounting-filters input[type="date"] {
+  padding: 4px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 12px;
+}
+
+.accounting-search {
+  padding: 4px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 12px;
+  flex: 1;
+  min-width: 120px;
+}
+
+.accounting-search:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+/* Journal / Transaction cards */
+.accounting-journal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.accounting-txn-card {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.accounting-txn-pending {
+  border-left: 3px solid #f59e0b;
+}
+
+.accounting-txn-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.accounting-txn-date {
+  font-weight: 600;
+  color: var(--text-accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.accounting-txn-flag {
+  font-weight: 700;
+  color: var(--text-success);
+}
+
+.accounting-flag-pending {
+  color: #f59e0b;
+}
+
+.accounting-txn-payee {
+  color: var(--text-accent);
+  font-weight: 500;
+}
+
+.accounting-txn-narration {
+  color: var(--text-normal);
+  flex: 1;
+}
+
+.accounting-txn-postings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 12px;
+}
+
+.accounting-txn-posting {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.accounting-posting-account {
+  color: var(--text-muted);
+}
+
+.accounting-posting-amount {
+  font-family: "SF Mono", "Menlo", monospace;
+  color: var(--text-normal);
+}
+
+.accounting-negative {
+  color: #ef4444;
+}
+
+.accounting-txn-tags {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.accounting-txn-metadata {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.accounting-txn-meta-line {
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.accounting-tag {
+  font-size: 11px;
+  color: var(--text-accent);
+  background: var(--background-modifier-active-hover);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+/* Reports */
+.accounting-report {
+  padding: 4px;
+}
+
+.accounting-report-section {
+  margin-bottom: 20px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 12px;
+  background: var(--background-primary);
+}
+
+.accounting-report-total {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0 0 0;
+  border-top: 1px solid var(--background-modifier-border);
+  margin-top: 8px;
+}
+
+.accounting-report-grand-total {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px;
+  background: var(--background-modifier-active-hover);
+  border-radius: 6px;
+  font-size: 15px;
+}
+
+/* Balance list */
+.accounting-balance-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.accounting-balance-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.accounting-balance-account {
+  color: var(--text-muted);
+}
+
+.accounting-balance-amount {
+  font-family: "SF Mono", "Menlo", monospace;
+}
+
+/* Table */
+.accounting-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.accounting-table th {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 2px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.accounting-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.accounting-table tbody tr:hover {
+  background: var(--background-secondary);
+}
+
+.accounting-table-total td {
+  border-top: 2px solid var(--background-modifier-border);
+  border-bottom: none;
+  padding-top: 8px;
+}
+
+/* Tax badge */
+.accounting-tax-badge {
+  font-size: 10px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--background-modifier-active-hover);
+  color: var(--text-accent);
+  margin-left: 4px;
+}
+
+/* Dialog overlay */
+.accounting-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.accounting-dialog {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  width: 90vw;
+  max-width: 700px;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.accounting-dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.accounting-dialog-header h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.accounting-dialog-body {
+  padding: 16px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.accounting-dialog-footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 12px 16px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+/* Import preview */
+.accounting-import-preview {
+  overflow-x: auto;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.accounting-import-preview select {
+  padding: 2px 4px;
+  font-size: 11px;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 3px;
+}
+
+.accounting-import-row-disabled {
+  opacity: 0.4;
+}
+
+/* AI attachments */
+.accounting-ai-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 8px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--text-normal);
+  max-width: 220px;
+}
+
+.accounting-ai-attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accounting-ai-attachment-remove {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+}
+
+.accounting-ai-attachment-remove:hover {
+  color: var(--text-error);
+}
+
+.accounting-ai-attachment-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* AI input */
+.accounting-ai-input input[type="text"] {
+  padding: 6px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 13px;
+}
+
+.accounting-ai-input input[type="text"]:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+/* Autocomplete dropdown */
+.accounting-autocomplete {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  max-height: 400px;
+  overflow-y: auto;
+  margin-top: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.accounting-autocomplete-item {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  cursor: pointer;
+  gap: 3px;
+}
+
+.accounting-autocomplete-item:hover,
+.accounting-autocomplete-active {
+  background: var(--interactive-accent);
+}
+
+.accounting-autocomplete-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.accounting-autocomplete-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.accounting-autocomplete-active .accounting-autocomplete-desc {
+  color: #cbd5e1;
+}
+
+/* Ledger selector */
+.accounting-ledger-selector {
+  margin-bottom: 12px;
+}
+
+.accounting-ledger-select {
+  padding: 6px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 13px;
+  min-width: 240px;
+}
+
+.accounting-ledger-select:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+/* Ledger table rows */
+.accounting-ledger-row {
+  cursor: pointer;
+}
+
+.accounting-ledger-row:hover {
+  background: var(--background-secondary);
+}
+
+.accounting-ledger-opening {
+  color: var(--text-muted);
+}
+
+.accounting-ledger-counterpart {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.accounting-mono {
+  font-family: "SF Mono", "Menlo", monospace;
+}
+
+/* Dashboard cards */
+.accounting-dashboard-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.accounting-dashboard-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+}
+
+.accounting-dashboard-card-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.accounting-dashboard-card-value {
+  font-size: 18px;
+  font-weight: 600;
+  font-family: "SF Mono", "Menlo", monospace;
+}
+
+.accounting-color-income { color: var(--text-success); }
+.accounting-color-expenses { color: #fbbf24; }
+.accounting-color-assets { color: var(--text-accent); }
+
+/* Charts */
+.accounting-chart-container {
+  position: relative;
+}
+
+.accounting-chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.accounting-chart-tooltip {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--text-normal);
+  pointer-events: none;
+  z-index: 10;
+  line-height: 1.5;
+}
+
+.accounting-chart-legend {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  padding: 8px 0 0;
+}
+
+.accounting-chart-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.accounting-chart-legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+/* Donut chart */
+.accounting-donut-container {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.accounting-donut-chart {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.accounting-donut-svg {
+  width: 200px;
+  height: 200px;
+}
+
+.accounting-donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 180px;
+}
+
+.accounting-donut-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  cursor: default;
+  transition: background 0.1s;
+}
+
+.accounting-donut-legend-row:hover,
+.accounting-donut-legend-active {
+  background: var(--background-secondary);
+}
+
+.accounting-donut-legend-name {
+  color: var(--text-muted);
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.accounting-donut-legend-value {
+  font-family: "SF Mono", "Menlo", monospace;
+  color: var(--text-normal);
+  white-space: nowrap;
+}
+
+.accounting-donut-legend-pct {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+/* AI result */
+.accounting-ai-result {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--text-normal);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "SF Mono", "Menlo", monospace;
+}
+
+/* Autocomplete */
+.accounting-autocomplete-wrapper {
+  position: relative;
+}
+
+.accounting-autocomplete-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  max-height: 200px;
+  overflow-y: auto;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.accounting-autocomplete-item {
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-normal);
+}
+
+.accounting-autocomplete-item:hover,
+.accounting-autocomplete-active {
+  background: var(--background-modifier-hover);
+}
+
+/* Hover tooltip */
+.accounting-hover-target {
+  position: relative;
+  display: inline-block;
+}
+
+.accounting-tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  min-width: 200px;
+  max-width: 300px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.accounting-tooltip-content {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-normal);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "SF Mono", "Menlo", monospace;
+}
+
+/* Diagnostics badge */
+.accounting-diagnostics {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  position: relative;
+}
+
+.accounting-diagnostics-clean {
+  color: #22c55e;
+  font-weight: bold;
+}
+
+.accounting-diagnostics-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  font-size: 10px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.accounting-diagnostics-error {
+  background: #ef4444;
+  color: #fff;
+}
+
+.accounting-diagnostics-warning {
+  background: #f59e0b;
+  color: #000;
+}
+
+.accounting-diagnostics-popup {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 150;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 8px;
+  min-width: 300px;
+  max-width: 400px;
+  max-height: 300px;
+  overflow-y: auto;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.accounting-diagnostics-item {
+  padding: 4px 8px;
+  font-size: 11px;
+  border-radius: 3px;
+  margin-bottom: 4px;
+}
+
+.accounting-diagnostics-item.accounting-diagnostics-error {
+  background: rgba(239, 68, 68, 0.2);
+  color: var(--text-error);
+}
+
+.accounting-diagnostics-item.accounting-diagnostics-warning {
+  background: rgba(245, 158, 11, 0.2);
+  color: var(--text-warning);
+}
+
+.accounting-diagnostics-more {
+  padding: 4px 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Rename button in account list */
+.accounting-account-rename-btn {
+  opacity: 0;
+  transition: opacity 0.15s;
+  margin-left: auto;
+  padding: 2px 6px;
+  font-size: 10px;
+  background: transparent;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 3px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.accounting-account-item:hover .accounting-account-rename-btn {
+  opacity: 1;
+}
+
+.accounting-account-rename-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.accounting-workspace.view-content {
+  container-type: inline-size;
+  overflow: auto;
+  padding: 0;
+}
+.accounting-columns {
+  display: grid;
+  grid-template-columns: minmax(290px, 34%) minmax(0, 1fr);
+  align-items: start;
+}
+.accounting-columns > * { min-width: 0; }
+.accounting-columns > .accounting-panel { border-inline-end: 1px solid var(--background-modifier-border); }
+.accounting-workspace .accounting-tabs { flex-wrap: wrap; }
+@container (max-width: 740px) {
+  .accounting-columns { grid-template-columns: minmax(0, 1fr); }
+  .accounting-columns > .accounting-panel { border-inline-end: 0; border-bottom: 1px solid var(--background-modifier-border); }
+}
+
+/* Obsidian gives buttons a fixed height; these controls contain multiple lines. */
+.accounting-workspace button.accounting-stat-button,
+.accounting-workspace button.accounting-recent-txn-item {
+  height: auto;
+  min-height: var(--input-height);
+}

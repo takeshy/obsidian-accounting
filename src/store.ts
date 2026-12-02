@@ -1,0 +1,26 @@
+import * as React from "react";
+import { LedgerData, ReportType, AccountingSettings, JournalTemplate } from "./types";
+
+export interface StoreState {
+  ledger: LedgerData;
+  fileName: string;
+  activeReport: ReportType;
+  settings: AccountingSettings;
+  filterDateFrom: string;
+  filterDateTo: string;
+  filterAccount: string;
+  filterQuery: string;
+  editingTxnId: string | null;
+  templates: JournalTemplate[];
+}
+export interface LedgerStore extends StoreState {
+  setState(partial: Partial<StoreState>): void;
+  confirm(message: string): Promise<boolean>;
+  saveLedger(ledger: LedgerData): Promise<boolean>;
+}
+export const LedgerContext = React.createContext<LedgerStore | null>(null);
+export function useStore(): LedgerStore {
+  const store = React.useContext(LedgerContext);
+  if (!store) throw new Error("Missing ledger view");
+  return store;
+}

@@ -1,0 +1,1252 @@
+import { Notice } from "obsidian";
+/**
+ * LedgerPanel - Sidebar component for transaction entry and account management.
+ */
+
+import * as React from "react";
+import { t, tFormat, tAccount } from "../i18n";
+import { useStore } from "../store";
+import {
+  Transaction,
+  Posting,
+  Account,
+  AccountType,
+  ACCOUNT_TYPES,
+  LedgerData,
+  LedgerError,
+  TaxCategory,
+  TransactionMetadataEntry,
+  JournalTemplate,
+  TemplatePosting,
+  TAX_CATEGORIES,
+} from "../types";
+import { formatNum } from "../format";
+
+
+import {
+  addTransaction,
+  updateTransaction,
+  addAccount,
+  addBalanceDirective,
+
+  isBalanced,
+  refreshErrors,
+} from "../core/ledger";
+import { exportFreeeCSV } from "../core/csv";
+
+import { getLedgerYear, getFiscalYearRange, carryForward } from "../core/fiscal";
+import { CsvImportDialog } from "./CsvImportDialog";
+import { getDefaultTemplates, buildPostings, parseArgs } from "../core/templates";
+import { autoBalance } from "../core/ledger";
+import { AutocompleteInput } from "./AutocompleteInput";
+import { RenameDialog } from "./RenameDialog";
+import { collectPayees, collectNarrations } from "../core/completion";
+import { RenameTarget } from "../core/rename";
+import { formatLedgerErrorMessage } from "../core/diagnostics";
+
+interface PluginAPI {
+  storage: {
+    get(key: string): Promise<unknown>;
+    set(key: string, value: unknown): Promise<void>;
+  };
+  exportCsv(name: string, content: string): Promise<void>;
+  openLedger(): void;
+  createYear(year: number, ledger: LedgerData): Promise<void>;
+}
+
+type PanelView = "main" | "addTransaction" | "addAccount" | "addBalance" | "templates" | "editTemplate";
+
+export function LedgerPanel({ api }: { api: PluginAPI }) {
+  const store = useStore();
+  const [view, setView] = React.useState<PanelView>("main");
+  const { settings, ledger, setState, saveLedger, fileName } = store;
+
+  // Transaction form state
+  const [txnDate, setTxnDate] = React.useState(new Date().toISOString().slice(0, 10));
+  const [txnPayee, setTxnPayee] = React.useState("");
+  const [txnNarration, setTxnNarration] = React.useState("");
+  const [txnFlag, setTxnFlag] = React.useState<"*" | "!">("*");
+  const [txnNote, setTxnNote] = React.useState("");
+  const [txnDocument, setTxnDocument] = React.useState("");
+
+  interface PostingEntry { original?: Posting; account: string; amount: number | null; taxCategory?: TaxCategory }
+  const emptyEntry = (): PostingEntry => ({ account: "", amount: null });
+  const [debitEntries, setDebitEntries] = React.useState<PostingEntry[]>([emptyEntry()]);
+  const [creditEntries, setCreditEntries] = React.useState<PostingEntry[]>([emptyEntry()]);
+  const [showAllAccounts, setShowAllAccounts] = React.useState(false);
+  const [showImport, setShowImport] = React.useState(false);
+  const [showAccountsModal, setShowAccountsModal] = React.useState(false);
+  const [showBalancesModal, setShowBalancesModal] = React.useState(false);
+
+  // Template input state
+  const [showTemplateInput, setShowTemplateInput] = React.useState(false);
+  const [templateInput, setTemplateInput] = React.useState("");
+  const [templateError, setTemplateError] = React.useState("");
+
+  const [acIndex, setAcIndex] = React.useState(0);
+  const templateInputRef = React.useRef<HTMLTextAreaElement>(null);
+  // Template editing state
+  const [editingTemplate, setEditingTemplate] = React.useState<JournalTemplate | null>(null);
+  const [tplName, setTplName] = React.useState("");
+  const [tplDescription, setTplDescription] = React.useState("");
+  const [tplPayee, setTplPayee] = React.useState("");
+  const [tplNarration, setTplNarration] = React.useState("");
+  const [tplPostings, setTplPostings] = React.useState<TemplatePosting[]>([
+    { account: "", multiplier: 1 },
+    { account: "", multiplier: null },
+  ]);
+
+  // Rename dialog state
+  const [renameTarget, setRenameTarget] = React.useState<{ target: RenameTarget; oldName: string } | null>(null);
+
+  // Fiscal year state
+  const currentFiscalYear = getLedgerYear(fileName, ledger, settings.fiscalYearStartMonth);
+
+  // Editing transaction ID (set from MainView's edit button)
+  const [editingId, setEditingId] = React.useState<string | null>(null);
+
+  // When MainView sets editingTxnId, populate form and switch to edit view
+  React.useEffect(() => {
+    const txnId = store.editingTxnId;
+    if (!txnId || !ledger) return;
+    const txn = ledger.transactions.find((t) => t.id === txnId);
+    if (!txn) return;
+
+    setEditingId(txnId);
+    setTxnDate(txn.date);
+    setTxnPayee(txn.payee || "");
+    setTxnNarration(txn.narration);
+    setTxnFlag(txn.flag);
+    setTxnNote(getTransactionMetadata(txn.metadata, "note"));
+    setTxnDocument(getTransactionMetadata(txn.metadata, "document"));
+
+    const debits: PostingEntry[] = [];
+    const credits: PostingEntry[] = [];
+    for (const p of txn.postings) {
+      if (p.amount !== null && p.amount < 0) {
+        credits.push({ original: p, account: p.account, amount: Math.abs(p.amount), taxCategory: p.taxCategory });
+      } else {
+        debits.push({ original: p, account: p.account, amount: p.amount, taxCategory: p.taxCategory });
+      }
+    }
+    setDebitEntries(debits.length > 0 ? debits : [emptyEntry()]);
+    setCreditEntries(credits.length > 0 ? credits : [emptyEntry()]);
+    setView("addTransaction");
+    setState({ editingTxnId: null });
+  }, [store.editingTxnId]);
+
+  // Account form state
+  const [accName, setAccName] = React.useState("");
+  const [accType, setAccType] = React.useState<AccountType>("Expenses");
+  const [accDate, setAccDate] = React.useState(new Date().toISOString().slice(0, 10));
+
+  // Balance assertion form state
+  const [balanceDate, setBalanceDate] = React.useState(new Date().toISOString().slice(0, 10));
+  const [balanceAccount, setBalanceAccount] = React.useState("");
+  const [balanceAmount, setBalanceAmount] = React.useState("");
+  const [balanceCurrency, setBalanceCurrency] = React.useState(settings.defaultCurrency);
+  const [editingBalanceIndex, setEditingBalanceIndex] = React.useState<number | null>(null);
+
+  React.useEffect(() => {
+    setBalanceCurrency(settings.defaultCurrency);
+  }, [settings.defaultCurrency]);
+
+  function getTransactionMetadata(metadata: TransactionMetadataEntry[] | undefined, key: string): string {
+    return metadata?.find((m) => m.entry[0] === key)?.entry[1] ?? "";
+  }
+
+  function mergeTransactionMetadata(
+    metadata: TransactionMetadataEntry[] | undefined,
+    note: string,
+    document: string
+  ): TransactionMetadataEntry[] | undefined {
+    const next = (metadata ?? []).filter((m) => m.entry[0] !== "note" && m.entry[0] !== "document");
+    if (note.trim()) next.unshift({ entry: ["note", note.trim()], postingIndex: 0 });
+    if (document.trim()) next.unshift({ entry: ["document", document.trim()], postingIndex: 0 });
+    return next.length > 0 ? next : undefined;
+  }
+
+  const openGeneralLedger = React.useCallback((accountName: string) => {
+    const fy = getFiscalYearRange(currentFiscalYear, settings.fiscalYearStartMonth);
+    setState({ activeReport: "general_ledger", filterAccount: accountName, filterDateFrom: fy.start, filterDateTo: fy.end, filterQuery: "" });
+  }, [api, currentFiscalYear, settings.fiscalYearStartMonth]);
+
+  /** Check if an account is Income or Expenses (tax-relevant) */
+  function isTaxRelevantAccount(accountName: string): boolean {
+    if (!ledger) return false;
+    const acc = ledger.accounts.find((a) => a.name === accountName);
+    return acc ? acc.type === "Income" || acc.type === "Expenses" : false;
+  }
+
+  function handleEntryChange(
+    side: "debit" | "credit",
+    idx: number,
+    field: string,
+    value: string
+  ) {
+    const setter = side === "debit" ? setDebitEntries : setCreditEntries;
+    const otherSetter = side === "debit" ? setCreditEntries : setDebitEntries;
+    const otherEntries = side === "debit" ? creditEntries : debitEntries;
+    setter((prev) => {
+      const next = [...prev];
+      if (field === "amount") {
+        next[idx] = { ...next[idx], amount: value === "" ? null : Number(value) };
+      } else if (field === "taxCategory") {
+        next[idx] = { ...next[idx], taxCategory: value ? (value as TaxCategory) : undefined };
+      } else if (field === "account") {
+        // Clear taxCategory when switching to a non-tax-relevant account
+        const newEntry = { ...next[idx], account: value };
+        const acc = ledger?.accounts.find((a) => a.name === value);
+        if (acc && acc.type !== "Income" && acc.type !== "Expenses") {
+          newEntry.taxCategory = undefined;
+        }
+        next[idx] = newEntry;
+        // Auto-fill amount from the other side when selecting account
+        if (next.length === 1 && otherEntries.length === 1 && newEntry.amount === null && otherEntries[0].amount !== null) {
+          next[idx] = { ...next[idx], ...newEntry, amount: otherEntries[0].amount };
+        }
+      }
+      return next;
+    });
+  }
+
+  function handleAddEntry(side: "debit" | "credit") {
+    const setter = side === "debit" ? setDebitEntries : setCreditEntries;
+    setter((prev) => [...prev, emptyEntry()]);
+  }
+
+  function handleRemoveEntry(side: "debit" | "credit", idx: number) {
+    const setter = side === "debit" ? setDebitEntries : setCreditEntries;
+    setter((prev) => prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx));
+  }
+
+  async function handleSubmitTransaction() {
+    if (!ledger) return;
+
+    const cur = settings.defaultCurrency;
+    const postings: Posting[] = [
+      ...debitEntries.filter((e) => e.account).map((e) => ({
+        account: e.account,
+        amount: e.amount,
+        currency: e.amount === null ? "" : (e.original?.currency || cur),
+        metadata: e.original?.metadata,
+        ...(e.taxCategory ? { taxCategory: e.taxCategory } : {}),
+      })),
+      ...creditEntries.filter((e) => e.account).map((e) => ({
+        account: e.account,
+        amount: e.amount !== null ? -Math.abs(e.amount) : null,
+        currency: e.amount === null ? "" : (e.original?.currency || cur),
+        metadata: e.original?.metadata,
+        ...(e.taxCategory ? { taxCategory: e.taxCategory } : {}),
+      })),
+    ];
+
+    const existing = ledger.transactions.find(txn => txn.id === editingId);
+    const txn: Omit<Transaction, "id"> = {
+      date: txnDate,
+      flag: txnFlag,
+      payee: txnPayee || undefined,
+      narration: txnNarration,
+      postings,
+      tags: existing?.tags || [],
+      links: existing?.links || [],
+      metadata: mergeTransactionMetadata(editingId ? ledger.transactions.find((t) => t.id === editingId)?.metadata : undefined, txnNote, txnDocument),
+    };
+
+    if (!isBalanced(txn)) {
+      new Notice(t("error.unbalanced"));
+      return;
+    }
+
+    let newLedger: LedgerData;
+    if (editingId) {
+      newLedger = updateTransaction(ledger, editingId, txn);
+    } else {
+      newLedger = addTransaction(ledger, txn);
+    }
+    if (!await saveLedger(newLedger)) return;
+
+    // Reset form
+    setEditingId(null);
+    setTxnPayee("");
+    setTxnNarration("");
+    setTxnNote("");
+    setTxnDocument("");
+    setDebitEntries([emptyEntry()]);
+    setCreditEntries([emptyEntry()]);
+    setView("main");
+  }
+
+  /** Filter accounts by side: debit=Expenses+Assets, credit=Assets+Liabilities+Income */
+  function accountsForSide(side: "debit" | "credit") {
+    if (showAllAccounts) return ledger!.accounts;
+    const debitTypes = new Set(["Expenses", "Assets"]);
+    const creditTypes = new Set(["Assets", "Liabilities", "Income", "Equity"]);
+    const allowed = side === "debit" ? debitTypes : creditTypes;
+    return ledger!.accounts.filter((a) => allowed.has(a.type));
+  }
+
+  function renderPostingGroup(side: "debit" | "credit", label: string, entries: PostingEntry[]) {
+    const accounts = accountsForSide(side);
+    return (
+      <div>
+        <h4>{label}</h4>
+        {entries.map((e, i) => (
+          <div key={i} className="accounting-posting-row">
+            <select
+              value={e.account}
+              onChange={(ev) => handleEntryChange(side, i, "account", ev.target.value)}
+            >
+              <option value="">{t("account")}</option>
+              {accounts.map((a) => (
+                <option key={a.name} value={a.name}>{tAccount(a.name)}</option>
+              ))}
+            </select>
+            <input
+              type="number"
+              value={e.amount === null ? "" : e.amount}
+              onChange={(ev) => handleEntryChange(side, i, "amount", ev.target.value)}
+              placeholder={t("amount")}
+              style={{ width: 100 }}
+            />
+            {isTaxRelevantAccount(e.account) && (
+              <select
+                value={e.taxCategory || ""}
+                onChange={(ev) => handleEntryChange(side, i, "taxCategory", ev.target.value)}
+                style={{ width: 80 }}
+              >
+                <option value="">{t("tax.none")}</option>
+                <option value="taxable_10">{t("tax.taxable_10")}</option>
+                <option value="taxable_8">{t("tax.taxable_8")}</option>
+                <option value="exempt">{t("tax.exempt")}</option>
+                <option value="non_taxable">{t("tax.non_taxable")}</option>
+                <option value="tax_free">{t("tax.tax_free")}</option>
+              </select>
+            )}
+            {entries.length > 1 && (
+              <button
+                className="accounting-btn accounting-btn-sm"
+                onClick={() => handleRemoveEntry(side, i)}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+        <button className="accounting-btn accounting-btn-sm" onClick={() => handleAddEntry(side)}>
+          + {t("add")}
+        </button>
+      </div>
+    );
+  }
+
+  async function handleSubmitAccount() {
+    if (!ledger || !accName) return;
+
+    const fullName = `${accType}:${accName}`;
+    const account: Account = {
+      name: fullName,
+      type: accType,
+      openDate: accDate,
+      currencies: [settings.defaultCurrency],
+    };
+
+    const newLedger = addAccount(ledger, account);
+    if (!await saveLedger(newLedger)) return;
+    setAccName("");
+    setView("main");
+  }
+
+  async function handleSubmitBalance() {
+    if (!ledger || !balanceAccount || balanceAmount === "") return;
+    const amount = Number(balanceAmount);
+    if (!Number.isFinite(amount)) return;
+
+    const balanceDirective = {
+      type: "balance" as const,
+      date: balanceDate,
+      account: balanceAccount,
+      amount,
+      currency: balanceCurrency || settings.defaultCurrency,
+    };
+    const newLedger = editingBalanceIndex === null
+      ? addBalanceDirective(ledger, balanceDirective)
+      : refreshErrors({
+        ...ledger,
+        directives: ledger.directives.map((dir, i) => i === editingBalanceIndex ? balanceDirective : dir),
+      });
+    if (!await saveLedger(newLedger)) return;
+    setBalanceAmount("");
+    setEditingBalanceIndex(null);
+    setView("main");
+  }
+
+  function handleEditBalanceFromError(error: LedgerError) {
+    if (!ledger || !error.messageArgs) return;
+    const [account, date, , currency] = error.messageArgs;
+    const index = ledger.directives.findIndex((dir) =>
+      dir.type === "balance" &&
+      dir.account === String(account) &&
+      dir.date === String(date) &&
+      dir.currency === String(currency)
+    );
+    if (index === -1) return;
+    const dir = ledger.directives[index];
+    if (dir.type !== "balance") return;
+    setEditingBalanceIndex(index);
+    setBalanceDate(dir.date);
+    setBalanceAccount(dir.account);
+    setBalanceAmount(String(dir.amount));
+    setBalanceCurrency(dir.currency);
+    setView("addBalance");
+  }
+
+  function startEditBalanceDirective(index: number) {
+    if (!ledger) return;
+    const dir = ledger.directives[index];
+    if (dir.type !== "balance") return;
+    setShowBalancesModal(false);
+    setEditingBalanceIndex(index);
+    setBalanceDate(dir.date);
+    setBalanceAccount(dir.account);
+    setBalanceAmount(String(dir.amount));
+    setBalanceCurrency(dir.currency);
+    setView("addBalance");
+  }
+
+  async function handleExportFreeeCSV() {
+    if (!ledger) return;
+    setExporting(true);
+    try {
+      const { start, end } = getFiscalYearRange(currentFiscalYear, settings.fiscalYearStartMonth);
+      const txns = ledger.transactions.filter((txn) => txn.date >= start && txn.date <= end);
+      if (txns.length === 0) {
+        new Notice(t("export.noTransactions"));
+        return;
+      }
+
+      const csv = exportFreeeCSV(ledger, start, end, settings.defaultCurrency, t);
+      await api.exportCsv(`freee_${currentFiscalYear}.csv`, csv);
+    } catch (e) {
+      new Notice(e instanceof Error ? e.message : String(e));
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const [exporting, setExporting] = React.useState(false);
+
+  async function handleCarryForward() {
+    if (!ledger) return;
+    const nextYear = currentFiscalYear + 1;
+    if (!await store.confirm(tFormat("fiscal.carryForwardConfirm", nextYear))) return;
+
+    const newLedger = carryForward(ledger, nextYear, settings.fiscalYearStartMonth, settings.defaultCurrency);
+    await api.createYear(nextYear, newLedger);
+  }
+
+  // --- Template management ---
+  function startEditTemplate(tmpl: JournalTemplate | null) {
+    if (tmpl) {
+      setEditingTemplate(tmpl);
+      setTplName(tmpl.name);
+      setTplDescription(tmpl.description);
+      setTplPayee(tmpl.payee || "");
+      setTplNarration(tmpl.narration);
+      setTplPostings([...tmpl.postings]);
+    } else {
+      setEditingTemplate(null);
+      setTplName("");
+      setTplDescription("");
+      setTplPayee("");
+      setTplNarration("");
+      setTplPostings([
+        { account: "", multiplier: 1 },
+        { account: "", multiplier: null },
+      ]);
+    }
+    setView("editTemplate");
+  }
+
+  async function handleSaveTemplate() {
+    if (!tplName || !tplNarration) return;
+
+    // Validate name uniqueness (exclude self when editing)
+    const duplicate = store.templates.find(
+      (t) => t.name === tplName && t.id !== (editingTemplate?.id ?? ""),
+    );
+    if (duplicate) {
+      new Notice(t("template.error.duplicateName"));
+      return;
+    }
+
+    // Validate postings: filter empties, then enforce rules
+    const validPostings = tplPostings.filter((p) => p.account);
+    if (validPostings.length < 2) {
+      new Notice(t("template.error.minPostings"));
+      return;
+    }
+    const autoCount = validPostings.filter((p) => p.multiplier === null).length;
+    if (autoCount > 1) {
+      new Notice(t("template.error.multiAuto"));
+      return;
+    }
+
+    const templates = [...store.templates];
+    const newTmpl: JournalTemplate = {
+      id: editingTemplate?.id || `tpl_${Date.now().toString(36)}`,
+      name: tplName,
+      description: tplDescription || tplNarration,
+      payee: tplPayee || undefined,
+      narration: tplNarration,
+      postings: validPostings,
+    };
+
+    if (editingTemplate) {
+      const idx = templates.findIndex((t) => t.id === editingTemplate.id);
+      if (idx >= 0) templates[idx] = newTmpl;
+    } else {
+      templates.push(newTmpl);
+    }
+
+    await api.storage.set("journalTemplates", templates);
+
+    setView("templates");
+  }
+
+  async function handleDeleteTemplate(id: string) {
+    const templates = store.templates.filter((t) => t.id !== id);
+    await api.storage.set("journalTemplates", templates);
+    // Note: deleted command names remain in autocomplete until reload (host has no unregister API)
+  }
+
+  async function handleResetTemplates() {
+    if (!await store.confirm(t("template.resetConfirm"))) return;
+    const templates = getDefaultTemplates();
+    await api.storage.set("journalTemplates", templates);
+
+  }
+
+  function handleTplPostingChange(idx: number, field: string, value: string) {
+    setTplPostings((prev) => {
+      const next = [...prev];
+      if (field === "account") {
+        next[idx] = { ...next[idx], account: value };
+      } else if (field === "multiplier") {
+        next[idx] = { ...next[idx], multiplier: value === "" ? null : Number(value) };
+      } else if (field === "taxCategory") {
+        next[idx] = { ...next[idx], taxCategory: value ? (value as TaxCategory) : undefined };
+      }
+      return next;
+    });
+  }
+
+  // --- Template input with / autocomplete ---
+  const acItems = React.useMemo(() => {
+    if (!templateInput.startsWith("/")) return [];
+    const query = templateInput.slice(1).split(/\s/)[0].toLowerCase();
+    return store.templates.filter(
+      (tmpl) =>
+        tmpl.name.toLowerCase().includes(query) ||
+        tmpl.description.toLowerCase().includes(query),
+    );
+  }, [templateInput, store.templates]);
+
+  const showAc = templateInput.startsWith("/") && !templateInput.includes(" ") && acItems.length > 0;
+
+  function handleTemplateInputChange(value: string) {
+    setTemplateInput(value);
+    setAcIndex(0);
+    setTemplateError("");
+  }
+
+  function handleAcSelect(tmpl: JournalTemplate) {
+    setTemplateInput(`/${tmpl.name} `);
+    setAcIndex(0);
+    templateInputRef.current?.focus();
+  }
+
+  function handleTemplateKeyDown(e: React.KeyboardEvent) {
+    if (showAc) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setAcIndex((i) => (i + 1) % acItems.length);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setAcIndex((i) => (i - 1 + acItems.length) % acItems.length);
+      } else if (e.key === "Tab" || e.key === "Enter") {
+        e.preventDefault();
+        handleAcSelect(acItems[acIndex]);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        setTemplateInput("");
+      }
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleTemplateSubmit();
+    }
+  }
+
+  /** Pre-fill the transaction form and switch to edit view. */
+  function prefillForm(
+    date: string,
+    payee: string,
+    narration: string,
+    debits: PostingEntry[],
+    credits: PostingEntry[],
+  ) {
+    setTxnDate(date);
+    setTxnPayee(payee);
+    setTxnNarration(narration);
+    setTxnFlag("*");
+    setDebitEntries(debits.length > 0 ? debits : [emptyEntry()]);
+    setCreditEntries(credits.length > 0 ? credits : [emptyEntry()]);
+    setEditingId(null);
+    setShowTemplateInput(false);
+    setTemplateInput("");
+    setTemplateError("");
+
+    setView("addTransaction");
+  }
+
+  async function handleTemplateSubmit() {
+    const input = templateInput.trim();
+    if (!ledger) return;
+    if (!input) return;
+
+    // Slash command: /{name} {amount} [{narration}]
+    const slashMatch = input.match(/^\/(\S+)\s*(.*)/);
+    if (slashMatch) {
+      const cmdName = slashMatch[1];
+      const args = slashMatch[2];
+      const tmpl = store.templates.find((tt) => tt.name === cmdName);
+      if (!tmpl) { setTemplateError(t("template.error.deleted")); return; }
+      const parsed = parseArgs(args);
+      if (!parsed) { setTemplateError(`${t("template.error.usage")}\n/${tmpl.name} {${t("amount")}} [${t("txn.narration")}]`); return; }
+
+      const postings = buildPostings(tmpl.postings, parsed.amount, settings.defaultCurrency, settings.decimalPlaces);
+      const tmp = autoBalance({ id: "__tmp__", date: "", flag: "*", narration: "", postings, tags: [], links: [] });
+      const debits: PostingEntry[] = [];
+      const credits: PostingEntry[] = [];
+      for (const p of tmp.postings) {
+        if (p.amount !== null && p.amount < 0) {
+          credits.push({ original: p, account: p.account, amount: Math.abs(p.amount), taxCategory: p.taxCategory });
+        } else {
+          debits.push({ original: p, account: p.account, amount: p.amount, taxCategory: p.taxCategory });
+        }
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      prefillForm(today, tmpl.payee || "", parsed.narration || tmpl.narration, debits, credits);
+      return;
+    }
+
+    setTemplateError(t("template.inputHint"));
+  }
+
+  // --- Render ---
+
+  if (view === "addTransaction") {
+    return (
+      <div className="accounting-panel">
+        <h3>{editingId ? t("txn.edit") : t("txn.new")}</h3>
+        <div className="accounting-form">
+          <label>{t("date")}</label>
+          <input type="date" value={txnDate} onChange={(e) => setTxnDate(e.target.value)} />
+
+          <label>{t("txn.payee")}</label>
+          <AutocompleteInput
+            value={txnPayee}
+            onChange={setTxnPayee}
+            suggestions={ledger ? collectPayees(ledger).map((c) => c.label) : []}
+            placeholder={t("txn.payee")}
+          />
+
+          <label>{t("txn.narration")}</label>
+          <AutocompleteInput
+            value={txnNarration}
+            onChange={setTxnNarration}
+            suggestions={ledger ? collectNarrations(ledger, txnPayee || undefined).map((c) => c.label) : []}
+            placeholder={t("txn.narration")}
+          />
+
+          <label>{t("txn.note")}</label>
+          <input
+            type="text"
+            value={txnNote}
+            onChange={(e) => setTxnNote(e.target.value)}
+            placeholder={t("txn.note")}
+          />
+
+          <label>{t("txn.document")}</label>
+          <input
+            type="text"
+            value={txnDocument}
+            onChange={(e) => setTxnDocument(e.target.value)}
+            placeholder={t("txn.documentPlaceholder")}
+          />
+
+          <label>
+            <input
+              type="checkbox"
+              checked={txnFlag === "!"}
+              onChange={(e) => setTxnFlag(e.target.checked ? "!" : "*")}
+            />
+            {" "}{t("txn.flag.incomplete")}
+          </label>
+
+          <label>
+            <input
+              type="checkbox"
+              checked={showAllAccounts}
+              onChange={(e) => setShowAllAccounts(e.target.checked)}
+            />
+            {" "}{t("txn.showAllAccounts")}
+          </label>
+
+          {renderPostingGroup("debit", t("table.debit"), debitEntries)}
+          {renderPostingGroup("credit", t("table.credit"), creditEntries)}
+        </div>
+
+        <div className="accounting-form-actions">
+          <button className="accounting-btn accounting-btn-primary" onClick={handleSubmitTransaction}>
+            {t("save")}
+          </button>
+          <button
+            className="accounting-btn"
+            onClick={() => {
+              setEditingId(null);
+              setTxnNote("");
+              setTxnDocument("");
+              setView("main");
+            }}
+          >
+            {t("cancel")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "addAccount") {
+    return (
+      <div className="accounting-panel">
+        <h3>{t("accounts.open")}</h3>
+        <div className="accounting-form">
+          <label>{t("accounts.type")}</label>
+          <select value={accType} onChange={(e) => setAccType(e.target.value as AccountType)}>
+            {ACCOUNT_TYPES.map((at) => (
+              <option key={at} value={at}>{t(`account.${at.toLowerCase()}`)}</option>
+            ))}
+          </select>
+
+          <label>{t("accounts.name")}</label>
+          <input
+            type="text"
+            value={accName}
+            onChange={(e) => setAccName(e.target.value)}
+            placeholder={t("accounts.nameExample")}
+          />
+
+          <label>{t("date")}</label>
+          <input type="date" value={accDate} onChange={(e) => setAccDate(e.target.value)} />
+        </div>
+
+        <div className="accounting-form-actions">
+          <button className="accounting-btn accounting-btn-primary" onClick={handleSubmitAccount}>
+            {t("save")}
+          </button>
+          <button className="accounting-btn" onClick={() => setView("main")}>
+            {t("cancel")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "addBalance") {
+    return (
+      <div className="accounting-panel">
+        <h3>{editingBalanceIndex === null ? t("balance.new") : t("balance.edit")}</h3>
+        <div className="accounting-form">
+          <label>{t("date")}</label>
+          <input type="date" value={balanceDate} onChange={(e) => setBalanceDate(e.target.value)} />
+
+          <label>{t("account")}</label>
+          <select value={balanceAccount} onChange={(e) => setBalanceAccount(e.target.value)}>
+            <option value="">{t("account")}</option>
+            {ledger.accounts.map((a) => (
+              <option key={a.name} value={a.name}>{tAccount(a.name)}</option>
+            ))}
+          </select>
+
+          <label>{t("amount")}</label>
+          <input
+            type="number"
+            value={balanceAmount}
+            onChange={(e) => setBalanceAmount(e.target.value)}
+            placeholder={t("amount")}
+            step="any"
+          />
+
+          <label>{t("currency")}</label>
+          <input
+            type="text"
+            value={balanceCurrency}
+            onChange={(e) => setBalanceCurrency(e.target.value.toUpperCase())}
+            placeholder={settings.defaultCurrency}
+          />
+        </div>
+
+        <div className="accounting-form-actions">
+          <button className="accounting-btn accounting-btn-primary" onClick={handleSubmitBalance}>
+            {t("save")}
+          </button>
+          <button className="accounting-btn" onClick={() => { setEditingBalanceIndex(null); setView("main"); }}>
+            {t("cancel")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "templates") {
+    return (
+      <div className="accounting-panel">
+        <h3>{t("template.title")}</h3>
+        <div className="accounting-actions">
+          <button className="accounting-btn accounting-btn-primary" onClick={() => startEditTemplate(null)}>
+            + {t("template.new")}
+          </button>
+          <button className="accounting-btn accounting-btn-sm" onClick={handleResetTemplates}>
+            {t("template.resetDefaults")}
+          </button>
+        </div>
+
+        <div className="accounting-account-list">
+          {store.templates.map((tmpl) => (
+            <div key={tmpl.id} className="accounting-account-item" style={{ flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+              <div style={{ display: "flex", width: "100%", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontWeight: 600 }}>/{tmpl.name}</span>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button className="accounting-btn accounting-btn-sm" onClick={() => startEditTemplate(tmpl)}>
+                    {t("edit")}
+                  </button>
+                  <button className="accounting-btn accounting-btn-sm" onClick={() => handleDeleteTemplate(tmpl.id)}>
+                    {t("delete")}
+                  </button>
+                </div>
+              </div>
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{tmpl.description}</span>
+              <span style={{ fontSize: 11, color: "#666" }}>
+                {tmpl.postings.map((p) => tAccount(p.account)).join(" / ")}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div className="accounting-form-actions">
+          <button className="accounting-btn" onClick={() => setView("main")}>
+            {t("close")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "editTemplate") {
+    const accounts = ledger?.accounts || [];
+    return (
+      <div className="accounting-panel">
+        <h3>{editingTemplate ? t("template.edit") : t("template.new")}</h3>
+        <div className="accounting-form">
+          <label>{t("template.name")}</label>
+          <input
+            type="text"
+            value={tplName}
+            onChange={(e) => setTplName(e.target.value)}
+            placeholder="売上入金"
+          />
+
+          <label>{t("template.description")}</label>
+          <input
+            type="text"
+            value={tplDescription}
+            onChange={(e) => setTplDescription(e.target.value)}
+            placeholder={t("template.description")}
+          />
+
+          <label>{t("template.payee")}</label>
+          <input
+            type="text"
+            value={tplPayee}
+            onChange={(e) => setTplPayee(e.target.value)}
+            placeholder={t("template.payee")}
+          />
+
+          <label>{t("template.narration")}</label>
+          <input
+            type="text"
+            value={tplNarration}
+            onChange={(e) => setTplNarration(e.target.value)}
+            placeholder={t("template.narration")}
+          />
+
+          <h4>{t("template.postings")}</h4>
+          {tplPostings.map((p, i) => (
+            <div key={i} className="accounting-posting-row">
+              <select
+                value={p.account}
+                onChange={(e) => handleTplPostingChange(i, "account", e.target.value)}
+              >
+                <option value="">{t("account")}</option>
+                {accounts.map((a) => (
+                  <option key={a.name} value={a.name}>{tAccount(a.name)}</option>
+                ))}
+              </select>
+              <input
+                type="number"
+                value={p.multiplier === null ? "" : p.multiplier}
+                onChange={(e) => handleTplPostingChange(i, "multiplier", e.target.value)}
+                placeholder={t("template.auto")}
+                title={t("template.multiplier")}
+                step="any"
+                style={{ width: 70 }}
+              />
+              <select
+                value={p.taxCategory || ""}
+                onChange={(e) => handleTplPostingChange(i, "taxCategory", e.target.value)}
+                style={{ width: 80 }}
+              >
+                <option value="">{t("tax.none")}</option>
+                {TAX_CATEGORIES.map((tc) => (
+                  <option key={tc} value={tc}>{t(`tax.${tc}`)}</option>
+                ))}
+              </select>
+              {tplPostings.length > 2 && (
+                <button
+                  className="accounting-btn accounting-btn-sm"
+                  onClick={() => setTplPostings((prev) => prev.filter((_, j) => j !== i))}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+          <button
+            className="accounting-btn accounting-btn-sm"
+            onClick={() => setTplPostings((prev) => [...prev, { account: "", multiplier: null }])}
+          >
+            + {t("template.addPosting")}
+          </button>
+        </div>
+
+        <div className="accounting-form-actions">
+          <button className="accounting-btn accounting-btn-primary" onClick={handleSaveTemplate}>
+            {t("save")}
+          </button>
+          <button className="accounting-btn" onClick={() => setView("templates")}>
+            {t("cancel")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Main view
+  const handleOpenDashboard = () => {
+    const fy = getFiscalYearRange(currentFiscalYear, settings.fiscalYearStartMonth);
+    setState({ activeReport: "dashboard", filterDateFrom: fy.start, filterDateTo: fy.end, filterQuery: "", filterAccount: "" });
+  };
+
+  const recentTransactions = [...ledger.transactions]
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+    .slice(0, 5);
+  const balanceDirectives = ledger.directives
+    .map((dir, index) => ({ dir, index }))
+    .filter((item): item is { dir: Extract<typeof item.dir, { type: "balance" }>; index: number } => item.dir.type === "balance");
+
+  return (
+    <div className="accounting-panel">
+      <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 8px" }}>
+        <h3 style={{ margin: 0 }}>{t("plugin.name")}</h3>
+        <button
+          className="accounting-btn accounting-btn-sm"
+          onClick={handleOpenDashboard}
+          title={t("report.dashboard")}
+        >
+          {t("report.dashboard")}
+        </button>
+      </div>
+
+      <div className="accounting-actions" style={{ alignItems: "center" }}>
+        <button className="accounting-btn" onClick={api.openLedger}>{tFormat("fiscal.year", currentFiscalYear)} ▾</button>
+        <button className="accounting-btn accounting-btn-sm" onClick={handleCarryForward} title={t("fiscal.carryForward")}>
+          {t("fiscal.carryForward")}
+        </button>
+      </div>
+
+      <div className="accounting-actions">
+        <button className="accounting-btn accounting-btn-primary" onClick={() => { setTemplateInput(""); setTemplateError(""); setShowTemplateInput(true); }}>
+          {t("template.use")}
+        </button>
+        <button className="accounting-btn" onClick={() => setView("addTransaction")}>
+          + {t("txn.new")}
+        </button>
+        <button className="accounting-btn" onClick={() => setView("addAccount")}>
+          + {t("accounts.open")}
+        </button>
+        <button
+          className="accounting-btn"
+          onClick={() => {
+            setEditingBalanceIndex(null);
+            setBalanceDate(new Date().toISOString().slice(0, 10));
+            setBalanceAccount("");
+            setBalanceAmount("");
+            setBalanceCurrency(settings.defaultCurrency);
+            setView("addBalance");
+          }}
+        >
+          + {t("balance.new")}
+        </button>
+        <button className="accounting-btn" onClick={() => setView("templates")}>
+          {t("template.title")}
+        </button>
+      </div>
+
+      {showTemplateInput && (
+        <div className="accounting-dialog-overlay" onClick={() => setShowTemplateInput(false)}>
+          <div className="accounting-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>
+            <div className="accounting-dialog-header">
+              <h3>{t("template.use")}</h3>
+              <button className="accounting-btn accounting-btn-sm" onClick={() => setShowTemplateInput(false)}>×</button>
+            </div>
+            <div className="accounting-dialog-body">
+              <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "0 0 8px" }}>{t("template.inputHint")}</p>
+              <div style={{ position: "relative" }}>
+                <textarea
+                  ref={templateInputRef}
+                  value={templateInput}
+                  onChange={(e) => handleTemplateInputChange(e.target.value)}
+                  onKeyDown={handleTemplateKeyDown}
+                  placeholder="/…"
+
+                  autoFocus
+                  rows={3}
+                  style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", border: "1px solid var(--background-modifier-border)", borderRadius: 4, background: "var(--background-primary)", color: "var(--text-normal)", fontSize: 14, fontFamily: "inherit", resize: "vertical", minHeight: 72 }}
+                />
+                {showAc && (
+                  <div className="accounting-autocomplete">
+                    {acItems.map((tmpl, i) => (
+                      <div
+                        key={tmpl.id}
+                        className={`accounting-autocomplete-item${i === acIndex ? " accounting-autocomplete-active" : ""}`}
+                        onMouseDown={(e) => { e.preventDefault(); handleAcSelect(tmpl); }}
+                        onMouseEnter={() => setAcIndex(i)}
+                      >
+                        <span className="accounting-autocomplete-name">/{tmpl.name}</span>
+                        <span className="accounting-autocomplete-desc">{tmpl.description}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {templateError && (
+                <pre className="accounting-ai-result" style={{ color: "var(--text-error)" }}>{templateError}</pre>
+              )}
+            </div>
+            <div className="accounting-dialog-footer">
+              <button className="accounting-btn" onClick={() => setShowTemplateInput(false)}>{t("cancel")}</button>
+              <button className="accounting-btn accounting-btn-primary" onClick={handleTemplateSubmit} disabled={(!templateInput.trim())}>
+                {t("template.use")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="accounting-stats">
+        <button
+          type="button"
+          className="accounting-stat accounting-stat-button"
+          onClick={() => setShowAccountsModal(true)}
+        >
+          <span className="accounting-stat-label">{t("accounts.list")}</span>
+          <span className="accounting-stat-value">{ledger.accounts.length}</span>
+        </button>
+        <div className="accounting-stat">
+          <span className="accounting-stat-label">{t("report.journal")}</span>
+          <span className="accounting-stat-value">{ledger.transactions.length}</span>
+        </div>
+        <button
+          type="button"
+          className="accounting-stat accounting-stat-button"
+          onClick={() => setShowBalancesModal(true)}
+        >
+          <span className="accounting-stat-label">{t("balance.list")}</span>
+          <span className="accounting-stat-value">{balanceDirectives.length}</span>
+        </button>
+      </div>
+
+      {ledger.errors.length > 0 && (
+        <div className="accounting-errors">
+          {ledger.errors.slice(0, 5).map((e, i) => (
+            <div key={i} className={`accounting-error accounting-error-${e.severity}`}>
+              <span>{formatLedgerErrorMessage(e)}</span>
+              {e.messageKey === "error.balanceAssertion" && (
+                <button
+                  type="button"
+                  className="accounting-error-action"
+                  onClick={() => handleEditBalanceFromError(e)}
+                >
+                  {t("edit")}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <h4>{t("txn.recent")}</h4>
+      <div className="accounting-recent-txn-list">
+        {recentTransactions.length === 0 ? (
+          <div className="accounting-empty-state">{t("txn.empty")}</div>
+        ) : recentTransactions.map((txn) => {
+          const amountPosting = txn.postings.find((p) => p.amount !== null && p.amount > 0)
+            || txn.postings.find((p) => p.amount !== null);
+          const amount = amountPosting?.amount ?? null;
+          const accountSummary = txn.postings
+            .slice(0, 2)
+            .map((p) => tAccount(p.account))
+            .join(" / ");
+          return (
+            <button
+              key={txn.id}
+              type="button"
+              className="accounting-recent-txn-item"
+              onClick={() => setState({ editingTxnId: txn.id })}
+            >
+              <span className="accounting-recent-txn-date">{txn.date}</span>
+              <span className="accounting-recent-txn-main">
+                {txn.payee && <span className="accounting-recent-txn-payee">{txn.payee}</span>}
+                <span className="accounting-recent-txn-narration">{txn.narration}</span>
+                {accountSummary && <span className="accounting-recent-txn-accounts">{accountSummary}</span>}
+              </span>
+              {amount !== null && amountPosting && (
+                <span className="accounting-recent-txn-amount">
+                  {formatNum(Math.abs(amount), settings.decimalPlaces)} {amountPosting.currency}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {showAccountsModal && (
+        <div className="accounting-dialog-overlay" onClick={() => setShowAccountsModal(false)}>
+          <div className="accounting-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="accounting-dialog-header">
+              <h3>{t("accounts.list")}</h3>
+              <button className="accounting-btn accounting-btn-sm" onClick={() => setShowAccountsModal(false)}>×</button>
+            </div>
+            <div className="accounting-dialog-body">
+              <div className="accounting-account-list accounting-account-list-modal">
+                {ledger.accounts.map((a) => (
+                  <div
+                    key={a.name}
+                    className="accounting-account-item accounting-account-item-clickable"
+                    onClick={() => {
+                      openGeneralLedger(a.name);
+                      setShowAccountsModal(false);
+                    }}
+                  >
+                    <span className={`accounting-account-type accounting-type-${a.type.toLowerCase()}`}>
+                      {t(`account.${a.type.toLowerCase()}.short`)}
+                    </span>
+                    <span className="accounting-account-name">{tAccount(a.name)}</span>
+                    <button
+                      className="accounting-account-rename-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowAccountsModal(false);
+                        setRenameTarget({ target: "account", oldName: a.name });
+                      }}
+                      title={t("rename")}
+                    >
+                      ✎
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showBalancesModal && (
+        <div className="accounting-dialog-overlay" onClick={() => setShowBalancesModal(false)}>
+          <div className="accounting-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
+            <div className="accounting-dialog-header">
+              <h3>{t("balance.list")}</h3>
+              <button className="accounting-btn accounting-btn-sm" onClick={() => setShowBalancesModal(false)}>×</button>
+            </div>
+            <div className="accounting-dialog-body">
+              <div className="accounting-balance-list">
+                {balanceDirectives.length === 0 ? (
+                  <div className="accounting-empty-state">{t("balance.empty")}</div>
+                ) : balanceDirectives.map(({ dir, index }) => (
+                  <button
+                    key={`${dir.date}:${dir.account}:${dir.currency}:${index}`}
+                    type="button"
+                    className="accounting-balance-item"
+                    onClick={() => startEditBalanceDirective(index)}
+                  >
+                    <span className="accounting-balance-date">{dir.date}</span>
+                    <span className="accounting-balance-account">{tAccount(dir.account)}</span>
+                    <span className="accounting-balance-amount">
+                      {formatNum(dir.amount, settings.decimalPlaces)} {dir.currency}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {renameTarget && (
+        <RenameDialog
+          ledger={ledger}
+          target={renameTarget.target}
+          oldName={renameTarget.oldName}
+          onRename={saveLedger}
+          onClose={() => setRenameTarget(null)}
+        />
+      )}
+
+      <div className="accounting-actions" style={{ marginTop: 16 }}>
+        <button className="accounting-btn accounting-btn-primary" onClick={() => setShowImport(true)}>
+          {t("import.csv")}
+        </button>
+        <button className="accounting-btn" onClick={handleExportFreeeCSV} disabled={exporting}>
+          {exporting ? t("export.exporting") : t("export.freeeCSV")}
+        </button>
+
+      </div>
+
+      {showImport && (
+        <CsvImportDialog
+          ledger={ledger}
+          settings={settings}
+          onImport={async (newLedger) => {
+            const saved = await saveLedger(newLedger);
+            if (saved) setShowImport(false);
+            return saved;
+          }}
+          onClose={() => setShowImport(false)}
+        />
+      )}
+    </div>
+  );
+}

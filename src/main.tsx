@@ -1,0 +1,237 @@
+import * as React from "react";
+import { createRoot, Root } from "react-dom/client";
+import {
+  App, FileView, FuzzySuggestModal, getLanguage, Modal, normalizePath,
+  Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, WorkspaceLeaf,
+} from "obsidian";
+import { readLedger, writeLedger } from "./core/document";
+import { getFiscalYear, getFiscalYearFileName } from "./core/fiscal";
+import { format } from "./core/formatter";
+import { createEmptyLedger } from "./core/ledger";
+import { getDefaultTemplates } from "./core/templates";
+import { setLanguage } from "./i18n";
+import { LedgerContext, StoreState } from "./store";
+import { AccountingSettings, DEFAULT_SETTINGS, JournalTemplate, LedgerData } from "./types";
+import { LedgerPanel } from "./ui/LedgerPanel";
+import { MainView } from "./ui/MainView";
+import { SettingsPanel } from "./ui/SettingsPanel";
+
+const VIEW = "accounting-ledger";
+const extensions = ["beancount", "bean", "ledger"];
+const label = (en: string, ja: string) => getLanguage().startsWith("ja") ? ja : en;
+const notifyError = (error: unknown) => new Notice(error instanceof Error ? error.message : String(error));
+
+interface Preferences {
+  accountingSettings: AccountingSettings;
+  journalTemplates: JournalTemplate[];
+}
+type Document = ReturnType<typeof readLedger>;
+
+class LedgerPicker extends FuzzySuggestModal<TFile> {
+  constructor(app: App, private choose: (file: TFile) => void) {
+    super(app);
+    this.setPlaceholder(label("Open ledger…", "帳簿を開く…"));
+  }
+  getItems() { return this.app.vault.getFiles().filter(f => extensions.includes(f.extension.toLowerCase())); }
+  getItemText(file: TFile) { return file.path; }
+  onChooseItem(file: TFile) { this.choose(file); }
+}
+
+export default class AccountingPlugin extends Plugin {
+  private preferences!: Preferences;
+  private writes: Promise<void> = Promise.resolve();
+  private listeners = new Set<() => void>();
+  snapshot = () => this.preferences;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+  storage = {
+    get: async (key: string) => this.preferences[key as keyof Preferences],
+    set: (key: string, value: unknown) => {
+      const write = this.writes.then(async () => {
+        const next = { ...this.preferences, [key]: value };
+        if (key === "accountingSettings" && next.accountingSettings.directory) validatePath(next.accountingSettings.directory);
+        await this.saveData(next);
+        this.preferences = next;
+        for (const update of this.listeners) update();
+      });
+      this.writes = write.catch(() => {});
+      return write;
+    },
+  };
+  async onload() {
+    setLanguage(getLanguage());
+    const data = await this.loadData();
+    this.preferences = {
+      accountingSettings: { ...DEFAULT_SETTINGS, ...data?.accountingSettings },
+      journalTemplates: data?.journalTemplates ?? getDefaultTemplates(),
+    };
+    this.registerView(VIEW, leaf => new LedgerView(leaf, this));
+    for (const ext of extensions) {
+      try { this.registerExtensions([ext], VIEW); }
+      catch { console.warn(`Accounting: .${ext} already has a file association.`); }
+    }
+    this.addCommand({ id: "open-ledger", name: label("Open ledger", "帳簿を開く"), callback: () => this.pick() });
+    this.addCommand({ id: "new-ledger", name: label("Create ledger", "帳簿を作成"), callback: () => this.createDialog() });
+    this.addRibbonIcon("book-open", label("Open accounting ledger", "会計帳簿を開く"), () => {
+      if (this.app.vault.getFiles().some(f => extensions.includes(f.extension.toLowerCase()))) this.pick();
+      else this.createDialog();
+    });
+    this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
+      if (file instanceof TFile && extensions.includes(file.extension.toLowerCase())) {
+        menu.addItem(item => item.setTitle(label("Open in Accounting", "会計帳簿として開く")).setIcon("book-open").onClick(() => this.open(file)));
+      }
+    }));
+    this.addSettingTab(new AccountingTab(this.app, this));
+  }
+  pick() { new LedgerPicker(this.app, file => { void this.open(file); }).open(); }
+  async open(file: TFile) {
+    const ws = this.app.workspace;
+    const existing = ws.getLeavesOfType(VIEW).find(l => l.getViewState().state?.file === file.path);
+    if (existing) { await ws.revealLeaf(existing); ws.setActiveLeaf(existing, { focus: true }); return; }
+    await ws.getLeaf("tab").setViewState({ type: VIEW, state: { file: file.path }, active: true });
+  }
+  createDialog() {
+    const settings = this.preferences.accountingSettings;
+    const year = getFiscalYear(new Date().toISOString().slice(0, 10), settings.fiscalYearStartMonth);
+    let name = getFiscalYearFileName(year, settings.directory);
+    const modal = new Modal(this.app);
+    modal.setTitle(label("Create ledger", "帳簿を作成"));
+    new Setting(modal.contentEl).setName(label("Vault path", "Vault 内のパス"))
+      .addText(input => input.setValue(name).onChange(value => { name = value; }));
+    new Setting(modal.contentEl).addButton(button => button.setCta().setButtonText(label("Create", "作成")).onClick(async () => {
+      try {
+        const path = validatePath(name.trim());
+        if (!extensions.includes(path.split(".").pop()?.toLowerCase() ?? "")) throw new Error(label("Use .beancount, .bean or .ledger.", "拡張子は .beancount、.bean、.ledger のいずれかを指定してください。"));
+        const ledger = createEmptyLedger(settings.defaultCurrency, settings.defaultCurrency === "JPY" ? "japan_sole_proprietor" : "default");
+        const file = await this.create(path, format(ledger, settings.decimalPlaces));
+        modal.close(); await this.open(file);
+      } catch (error) { notifyError(error); }
+    }));
+    modal.open();
+  }
+  async create(path: string, content: string) {
+    path = validatePath(path);
+    const vault = this.app.vault;
+    const folder = path.split("/").slice(0, -1).join("/");
+    if (folder && !vault.getAbstractFileByPath(folder)) {
+      try { await vault.createFolder(folder); }
+      catch (error) { if (!(vault.getAbstractFileByPath(folder) instanceof TFolder)) throw error; }
+    }
+    return vault.create(path, content);
+  }
+}
+
+function confirmAction(app: App, message: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const modal = new Modal(app);
+    modal.setTitle(label("Confirm", "確認"));
+    modal.contentEl.createEl("p", { text: message });
+    modal.onClose = () => resolve(false);
+    new Setting(modal.contentEl)
+      .addButton(button => button.setButtonText(label("Cancel", "キャンセル")).onClick(() => modal.close()))
+      .addButton(button => button.setCta().setButtonText(label("Continue", "続行")).onClick(() => {
+        resolve(true);
+        modal.close();
+      }));
+    modal.open();
+  });
+}
+
+function validatePath(input: string) {
+  if (!input || input.startsWith("/") || input.includes("\\") || input.split("/").some(part => part === ".." || part === "." || part.startsWith("."))) {
+    throw new Error(label("Enter a path inside the vault.", "Vault 内のパスを入力してください。"));
+  }
+  return normalizePath(input);
+}
+
+class LedgerView extends FileView {
+  private root?: Root;
+  private session?: { file: TFile; doc: Document; pending?: string };
+  private revision = 0;
+  constructor(leaf: WorkspaceLeaf, private plugin: AccountingPlugin) { super(leaf); }
+  getViewType() { return VIEW; }
+  getIcon() { return "book-open"; }
+  canAcceptExtension(ext: string) { return extensions.includes(ext.toLowerCase()); }
+  protected async onOpen() {
+    this.contentEl.addClass("accounting-workspace");
+    this.root = createRoot(this.contentEl);
+    this.registerEvent(this.app.vault.on("modify", file => {
+      if (file === this.file && file instanceof TFile) void this.refresh(file).catch(notifyError);
+    }));
+  }
+  async onLoadFile(file: TFile) { await this.refresh(file); }
+  async onRename(file: TFile) { if (this.session?.file === file) this.render(); }
+  async onUnloadFile() { this.session = undefined; this.root?.render(null); }
+  protected async onClose() { this.session = undefined; this.root?.unmount(); this.root = undefined; }
+  private async refresh(file: TFile) {
+    const text = await this.app.vault.read(file);
+    if (file !== this.file) return;
+    if (this.session?.file === file && (text === this.session.doc.text || text === this.session.pending)) return;
+    this.session = { file, doc: readLedger(text) };
+    this.revision++;
+    this.render();
+  }
+  private render() {
+    const session = this.session;
+    if (!session) return;
+    const { file, doc } = session;
+    const save = async (next: LedgerData) => {
+      try {
+        if (session !== this.session || session.doc !== doc || session.pending !== undefined) throw new Error(label("The ledger has changed. Retry your edit.", "帳簿が変更されました。もう一度編集してください。"));
+        const text = writeLedger(doc, next, this.plugin.snapshot().accountingSettings.decimalPlaces);
+        session.pending = text;
+        try {
+          await this.app.vault.process(file, current => {
+            if (current !== doc.text) throw new Error(label("The file changed on disk. Reopen it before saving.", "ファイルが更新されました。開き直してから保存してください。"));
+            return text;
+          });
+          session.doc = readLedger(text);
+        } finally { delete session.pending; }
+        if (session === this.session) this.render();
+        return true;
+      } catch (error) { notifyError(error); return false; }
+    };
+    this.root?.render(<LedgerWorkspace key={this.revision} plugin={this.plugin} file={file} doc={doc} save={save} />);
+  }
+}
+
+function LedgerWorkspace({ plugin, file, doc, save }: { plugin: AccountingPlugin; file: TFile; doc: Document; save: (next: LedgerData) => Promise<boolean> }) {
+  const prefs = React.useSyncExternalStore(plugin.subscribe, plugin.snapshot);
+  const [ui, setUI] = React.useState<Partial<StoreState>>({});
+  const parent = file.parent?.isRoot() ? "" : (file.parent?.path ?? "");
+  const sibling = (name: string) => parent ? `${parent}/${name}` : name;
+  const store = {
+    confirm: (message: string) => confirmAction(plugin.app, message),
+    activeReport: "dashboard" as const, filterAccount: "", filterQuery: "", filterDateFrom: "", filterDateTo: "", editingTxnId: null,
+    ...ui, ledger: doc.ledger, fileName: file.name, settings: { ...prefs.accountingSettings, defaultCurrency: doc.ledger.options.operating_currency || prefs.accountingSettings.defaultCurrency }, templates: prefs.journalTemplates,
+    setState: (partial: Partial<StoreState>) => setUI(old => ({ ...old, ...partial })), saveLedger: save,
+  };
+  const api = {
+    storage: plugin.storage, openLedger: () => plugin.pick(),
+    async createYear(year: number, ledger: LedgerData) {
+      try { await plugin.open(await plugin.create(sibling(`${year}.beancount`), format(ledger, prefs.accountingSettings.decimalPlaces))); }
+      catch (error) { notifyError(error); }
+    },
+    async exportCsv(name: string, content: string) {
+      let path = sibling(name);
+      for (let i = 1; plugin.app.vault.getAbstractFileByPath(path); i++) path = sibling(name.replace(/\.csv$/i, ` (${i}).csv`));
+      const saved = await plugin.create(path, content);
+      new Notice(label(`Saved ${saved.path}`, `${saved.path} に保存しました。`));
+    },
+  };
+  return <LedgerContext.Provider value={store}><div className="accounting-columns">
+    <LedgerPanel api={api} /><MainView />
+  </div></LedgerContext.Provider>;
+}
+
+class AccountingTab extends PluginSettingTab {
+  private root?: Root;
+  constructor(app: App, private plugin: AccountingPlugin) { super(app, plugin); }
+  display() {
+    this.hide(); this.root = createRoot(this.containerEl);
+    this.root.render(<SettingsPanel api={this.plugin} language={getLanguage()} />);
+  }
+  hide() { this.root?.unmount(); this.root = undefined; }
+}

@@ -1,0 +1,32 @@
+# Accounting
+
+Keep a double-entry ledger in your Obsidian vault. Open a Beancount file to record a transaction, check a balance, or read your financial reports. Bookkeeping works offline on Obsidian Desktop.
+
+[日本語](README_ja.md)
+
+![Editing a USD ledger and viewing the journal in Obsidian](docs/accounting.png)
+
+## Install
+
+1. Download the **accounting** artifact from a successful [Build workflow run](https://github.com/takeshy/obsidian-accounting/actions/workflows/build.yml) and extract it. Alternatively, build the files locally with Node.js 22, `npm ci`, and `npm run build`.
+2. Copy `main.js`, `manifest.json`, and `styles.css` to `<vault>/.obsidian/plugins/accounting/`.
+3. Reload Obsidian Desktop (1.8.7 or later). Enable **Accounting** under **Settings → Community plugins**.
+
+## Open a ledger
+
+Choose **Accounting: Create ledger** in the command palette. The suggested path is `accounting/<year>.beancount`. You can choose a different folder or file name. Set up your currency, fiscal start month and default folder in **Settings → Accounting**.
+
+To use an existing ledger, copy it into the vault and choose **Accounting: Open ledger**. The plugin recognizes `.beancount`, `.bean` and `.ledger` files containing Beancount syntax. You can open several ledgers in separate tabs.
+
+## Working with your books
+
+- Record and edit transactions with multiple postings, tags and links. Use journal templates for recurring entries and balance checks to reconcile accounts.
+- Switch between the journal, balance sheet, income statement, trial balance, general ledger, subsidiary ledger and Japanese consumption tax report.
+- Use **Import Bank CSV** to preview statement rows and choose their counterpart accounts. **Export freee CSV** writes a CSV beside the current ledger.
+- **Year-End Close** creates the following year's ledger beside the current one. Assets, liabilities and equity carry forward by currency. Income and expense balances close into retained earnings.
+
+## File compatibility
+
+Reports use the entries understood by the plugin in the open file. An `include` directive stays in the source, but reports do not expand the included files. Unchanged source text is preserved on save. If an edited entry contains additional Beancount syntax the form cannot reproduce, edit that entry in a text editor.
+
+This edition stores settings and templates in the vault's plugin configuration. KiokuFlow's AI input, receipt recognition and Google Sheets export are available in the [KiokuFlow edition](https://github.com/takeshy/hub-accounting).

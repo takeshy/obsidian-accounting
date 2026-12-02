@@ -1,0 +1,9 @@
+{
+  "id": "accounting",
+  "name": "Accounting",
+  "version": "0.1.0",
+  "minAppVersion": "1.8.7",
+  "author": "takeshy",
+  "description": "Manage plain-text Beancount ledgers, record transactions and view financial reports in your vault.",
+  "isDesktopOnly": true
+}
