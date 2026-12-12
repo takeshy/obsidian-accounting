@@ -46,6 +46,8 @@ export interface TransactionMetadataEntry {
 
 /** A single posting (leg) within a transaction */
 export interface Posting {
+  taxComment?: string;
+  exactAmount?: string;
   comment?: string;
   /** Account name */
   account: string;
@@ -88,6 +90,7 @@ export interface Transaction {
 
 /** Balance assertion directive */
 export interface BalanceDirective {
+  exactAmount?: string;
   type: "balance";
   date: string;
   account: string;
@@ -138,6 +141,7 @@ export interface DocumentDirective {
 
 /** Price directive */
 export interface PriceDirective {
+  exactAmount?: string;
   type: "price";
   date: string;
   currency: string;
@@ -176,6 +180,7 @@ export interface LedgerData {
 
 /** Ledger error */
 export interface LedgerError {
+  directiveIndex?: number;
   line?: number;
   message: string;
   severity: "error" | "warning";

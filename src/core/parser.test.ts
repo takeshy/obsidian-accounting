@@ -197,7 +197,7 @@ describe("parser", () => {
     const text = [
       '2024-01-15 * "Lunch"',
       "  Expenses:Food  1080 JPY",
-      "    tax-category: taxable_8",
+      '    tax-category: "taxable_8"',
       "  Assets:Cash  -1080 JPY",
     ].join("\n");
     const result = parse(text);
@@ -210,7 +210,7 @@ describe("parser", () => {
     const text = [
       '2024-01-15 * "Lunch"',
       "  Expenses:Food  1080 JPY",
-      "    tax-category: taxable_10",
+      '    tax-category: "taxable_10"',
       "    note: receipt",
       "  Assets:Cash  -1080 JPY",
     ].join("\n");

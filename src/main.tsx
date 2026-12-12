@@ -2,13 +2,12 @@ import * as React from "react";
 import { createRoot, Root } from "react-dom/client";
 import {
   App, FileView, FuzzySuggestModal, getLanguage, Modal, normalizePath,
-  Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, WorkspaceLeaf,
+  Notice, Plugin, PluginSettingTab, Setting, type SettingDefinitionItem, TFile, TFolder, WorkspaceLeaf,
 } from "obsidian";
 import { readLedger, writeLedger } from "./core/document";
-import { getFiscalYear, getFiscalYearFileName } from "./core/fiscal";
+import { createFiscalLedger, getFiscalYear, getFiscalYearFileName } from "./core/fiscal";
 import { localDate } from "./format";
 import { format } from "./core/formatter";
-import { createEmptyLedger } from "./core/ledger";
 import { getDefaultTemplates } from "./core/templates";
 import { setLanguage, t } from "./i18n";
 import { LedgerContext, StoreState } from "./store";
@@ -16,12 +15,12 @@ import { AccountingSettings, DEFAULT_SETTINGS, JournalTemplate, LedgerData } fro
 import { LedgerPanel } from "./ui/LedgerPanel";
 import { Icon } from "./ui/Icon";
 import { MainView } from "./ui/MainView";
+import { notifyError } from "./ui/notice";
 import { SettingsPanel } from "./ui/SettingsPanel";
 
 const VIEW = "accounting-ledger";
 const extensions = ["beancount", "bean", "ledger"];
 const label = (en: string, ja: string) => getLanguage().startsWith("ja") ? ja : en;
-const notifyError = (error: unknown) => new Notice(error instanceof Error ? error.message : String(error));
 
 interface Preferences {
   accountingSettings: AccountingSettings;
@@ -64,7 +63,7 @@ export default class AccountingPlugin extends Plugin {
   };
   async onload() {
     setLanguage(getLanguage());
-    const data = await this.loadData();
+    const data = await this.loadData() as Partial<Preferences> | null;
     this.preferences = {
       accountingSettings: { ...DEFAULT_SETTINGS, ...data?.accountingSettings },
       journalTemplates: data?.journalTemplates ?? getDefaultTemplates(),
@@ -82,12 +81,12 @@ export default class AccountingPlugin extends Plugin {
     });
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
       if (file instanceof TFile && extensions.includes(file.extension.toLowerCase())) {
-        menu.addItem(item => item.setTitle(label("Open in Accounting", "会計帳簿として開く")).setIcon("book-open").onClick(() => this.open(file)));
+        menu.addItem(item => item.setTitle(label("Open in Accounting", "会計帳簿として開く")).setIcon("book-open").onClick(() => this.open(file).catch(notifyError)));
       }
     }));
     this.addSettingTab(new AccountingTab(this.app, this));
   }
-  pick() { new LedgerPicker(this.app, file => { void this.open(file); }).open(); }
+  pick() { new LedgerPicker(this.app, file => { void this.open(file).catch(notifyError); }).open(); }
   async open(file: TFile) {
     const ws = this.app.workspace;
     const existing = ws.getLeavesOfType(VIEW).find(l => l.getViewState().state?.file === file.path);
@@ -106,7 +105,7 @@ export default class AccountingPlugin extends Plugin {
       try {
         const path = validatePath(name.trim());
         if (!extensions.includes(path.split(".").pop()?.toLowerCase() ?? "")) throw new Error(label("Use .beancount, .bean or .ledger.", "拡張子は .beancount、.bean、.ledger のいずれかを指定してください。"));
-        const ledger = createEmptyLedger(settings.defaultCurrency, settings.defaultCurrency === "JPY" ? "japan_sole_proprietor" : "default");
+        const ledger = createFiscalLedger(path, settings.fiscalYearStartMonth, settings.defaultCurrency);
         const file = await this.create(path, format(ledger, settings.decimalPlaces));
         modal.close(); await this.open(file);
       } catch (error) { notifyError(error); }
@@ -252,8 +251,22 @@ function LedgerWorkspace({ plugin, file, doc, save }: { plugin: AccountingPlugin
 class AccountingTab extends PluginSettingTab {
   private root?: Root;
   constructor(app: App, private plugin: AccountingPlugin) { super(app, plugin); }
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [{
+      name: t("plugin.name"),
+      aliases: ["defaultCurrency", "dateFormat", "decimalPlaces", "directory", "fiscalYearStart"].map(key => t("settings." + key)),
+      render: setting => {
+        setting.settingEl.empty();
+        const root = createRoot(setting.settingEl.createDiv());
+        root.render(<SettingsPanel api={this.plugin} language={getLanguage()} />);
+        return () => root.unmount();
+      },
+    }];
+  }
+  // Obsidian versions before 1.13 call display() directly.
   display() {
-    this.hide(); this.root = createRoot(this.containerEl);
+    this.hide();
+    this.root = createRoot(this.containerEl);
     this.root.render(<SettingsPanel api={this.plugin} language={getLanguage()} />);
   }
   hide() { this.root?.unmount(); this.root = undefined; }

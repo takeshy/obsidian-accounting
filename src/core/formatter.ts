@@ -3,6 +3,7 @@
  * Converts structured LedgerData back to plain-text beancount format.
  */
 
+import Big from "big.js";
 import { LedgerData, Directive, Transaction, Posting } from "../types";
 
 /** Format a number with optional decimal places */
@@ -14,9 +15,9 @@ function formatAmount(amount: number, decimalPlaces: number = 0): string {
     minimumFractionDigits: decimalPlaces,
     maximumFractionDigits: decimalPlaces,
   });
-  return Number(padded.replace(/,/g, "")) === amount
+  return new Big(padded.replace(/,/g, "")).eq(amount)
     ? padded
-    : amount.toLocaleString("en-US", { maximumSignificantDigits: 21 });
+    : new Big(amount).toFixed();
 }
 
 /** Format a single posting line */
@@ -25,7 +26,7 @@ function formatPosting(p: Posting, decimalPlaces: number): string {
     return `  ${p.account}`;
   }
   const cur = p.currency || "???";
-  return `  ${p.account}  ${formatAmount(p.amount, decimalPlaces)} ${cur}`;
+  return `  ${p.account}  ${p.exactAmount ?? formatAmount(p.amount, decimalPlaces)} ${cur}`;
 }
 
 /** Format a transaction to beancount text */
@@ -77,7 +78,7 @@ function formatTransaction(txn: Transaction, decimalPlaces: number, inlineCommen
     const p = txn.postings[i];
     parts.push(formatPosting(p, decimalPlaces) + (p.comment ? " " + p.comment : ""));
     if (p.taxCategory) {
-      parts.push(`    tax-category: ${p.taxCategory}`);
+      parts.push(`    tax-category: ${JSON.stringify(p.taxCategory)}${p.taxComment ? " " + p.taxComment : ""}`);
     }
     if (p.metadata) {
       for (const [key, value] of p.metadata) {
@@ -111,7 +112,7 @@ function directiveText(dir: Directive, decimalPlaces: number): string {
     case "close":
       return `${dir.date} close ${dir.account}`;
     case "balance":
-      return `${dir.date} balance ${dir.account} ${formatAmount(dir.amount, decimalPlaces)} ${dir.currency}`;
+      return `${dir.date} balance ${dir.account} ${dir.exactAmount ?? formatAmount(dir.amount, decimalPlaces)} ${dir.currency}`;
     case "pad":
       return `${dir.date} pad ${dir.account} ${dir.padAccount}`;
     case "commodity":
@@ -129,7 +130,7 @@ function directiveText(dir: Directive, decimalPlaces: number): string {
       return line;
     }
     case "price":
-      return `${dir.date} price ${dir.currency} ${formatAmount(dir.amount, decimalPlaces)} ${dir.targetCurrency}`;
+      return `${dir.date} price ${dir.currency} ${dir.exactAmount ?? formatAmount(dir.amount, decimalPlaces)} ${dir.targetCurrency}`;
     case "transaction":
       return formatTransaction(dir.data, decimalPlaces, dir.inlineComment);
     case "comment":

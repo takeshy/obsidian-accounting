@@ -8,7 +8,7 @@
  * Metadata-key equality provides an escape hatch for stable import IDs.
  */
 
-import { Transaction, LedgerData } from "../types";
+import { Transaction } from "../types";
 
 /** Normalize free-text for comparison: NFKC + collapse whitespace */
 function normalizeText(s: string): string {
@@ -18,7 +18,7 @@ function normalizeText(s: string): string {
 /** Build a fingerprint string for a transaction's structural identity */
 function txnFingerprint(txn: Transaction): string {
   const postings = txn.postings
-    .map((p) => `${p.account}:${p.amount ?? ""}:${p.currency}`)
+    .map((p) => `${p.account}:${p.exactAmount ?? p.amount ?? ""}:${p.currency}`)
     .sort()
     .join("|");
   const payee = normalizeText(txn.payee ?? "");

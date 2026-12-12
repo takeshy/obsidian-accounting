@@ -1,9 +1,9 @@
-import { Notice } from "obsidian";
 /**
  * LedgerPanel - Sidebar component for transaction entry and account management.
  */
 
 import * as React from "react";
+import { Notice } from "obsidian";
 import { t, tFormat, tAccount } from "../i18n";
 import { useDisplayDate, useStore } from "../store";
 import {
@@ -15,34 +15,35 @@ import {
   LedgerData,
   LedgerError,
   TaxCategory,
-  TransactionMetadataEntry,
+  BalanceDirective,
   JournalTemplate,
   TemplatePosting,
   TAX_CATEGORIES,
 } from "../types";
 import { Icon } from "./Icon";
 import { localDate, formatNum, currencyLabel } from "../format";
-
-
 import {
   addTransaction,
   updateTransaction,
   addAccount,
   addBalanceDirective,
-
+  autoBalance,
   isBalanced,
-  refreshErrors,
+  activeOn,
+  updateBalanceDirective,
 } from "../core/ledger";
 import { exportFreeeCSV } from "../core/csv";
 
 import { getLedgerYear, getFiscalYearRange, carryForward } from "../core/fiscal";
 import { CsvImportDialog } from "./CsvImportDialog";
 import { getDefaultTemplates, buildPostings, parseArgs } from "../core/templates";
-import { autoBalance } from "../core/ledger";
 import { AutocompleteInput } from "./AutocompleteInput";
 import { RenameDialog } from "./RenameDialog";
 import { collectPayees, collectNarrations } from "../core/completion";
 import { isValidAccountName, RenameTarget } from "../core/rename";
+import { getTxnMeta, mergeTransactionMetadata, parseTagsAndLinks } from "../core/metadata";
+import { amountFields, decimalAmount } from "../core/amount";
+import { notifyError } from "./notice";
 import { formatLedgerErrorMessage } from "../core/diagnostics";
 
 interface PluginAPI {
@@ -51,7 +52,7 @@ interface PluginAPI {
     set(key: string, value: unknown): Promise<void>;
   };
   exportCsv(name: string, content: string): Promise<void>;
-  openLedger(): void;
+  openLedger: () => void;
   createYear(year: number, ledger: LedgerData): Promise<void>;
 }
 
@@ -68,10 +69,11 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   const [txnPayee, setTxnPayee] = React.useState("");
   const [txnNarration, setTxnNarration] = React.useState("");
   const [txnFlag, setTxnFlag] = React.useState<"*" | "!">("*");
+  const [txnMarkers, setTxnMarkers] = React.useState("");
   const [txnNote, setTxnNote] = React.useState("");
   const [txnDocument, setTxnDocument] = React.useState("");
 
-  interface PostingEntry extends Posting { originalIndex?: number }
+  interface PostingEntry extends Posting { originalIndex?: number; amountInput?: string }
   const emptyEntry = (): PostingEntry => ({ account: "", amount: null, currency: "" });
   const [debitEntries, setDebitEntries] = React.useState<PostingEntry[]>([emptyEntry()]);
   const [creditEntries, setCreditEntries] = React.useState<PostingEntry[]>([emptyEntry()]);
@@ -103,6 +105,9 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
 
   // Fiscal year state
   const currentFiscalYear = getLedgerYear(fileName, ledger, settings.fiscalYearStartMonth);
+  const fiscalPeriod = getFiscalYearRange(currentFiscalYear, settings.fiscalYearStartMonth);
+  const today = localDate();
+  const defaultDate = today >= fiscalPeriod.start && today <= fiscalPeriod.end ? today : fiscalPeriod.start;
 
   // Editing transaction ID (set from MainView's edit button)
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -122,17 +127,19 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     setTxnPayee(txn.payee || "");
     setTxnNarration(txn.narration);
     setTxnFlag(txn.flag);
-    setTxnNote(getTransactionMetadata(txn.metadata, "note"));
-    setTxnDocument(getTransactionMetadata(txn.metadata, "document"));
+    setTxnMarkers([...txn.tags.map(tag => "#" + tag), ...txn.links.map(link => "^" + link)].join(" "));
+    setTxnNote(getTxnMeta(txn.metadata, "note"));
+    setTxnDocument(getTxnMeta(txn.metadata, "document"));
 
     const debits: PostingEntry[] = [];
     const credits: PostingEntry[] = [];
     const resolved = autoBalance(txn);
     txn.postings.forEach((p, index) => {
-      const credit = (resolved.postings[index].amount ?? 0) < 0;
+      const credit = decimalAmount(resolved.postings[index]).lt(0);
       (credit ? credits : debits).push({
         ...p,
         originalIndex: index,
+        amountInput: p.amount === null ? "" : decimalAmount(p).abs().toFixed(),
         amount: p.amount === null ? null : Math.abs(p.amount),
       });
     });
@@ -145,34 +152,14 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   // Account form state
   const [accName, setAccName] = React.useState("");
   const [accType, setAccType] = React.useState<AccountType>("Expenses");
-  const [accDate, setAccDate] = React.useState(localDate());
+  const [accDate, setAccDate] = React.useState(fiscalPeriod.start);
 
   // Balance assertion form state
   const [balanceDate, setBalanceDate] = React.useState(localDate());
   const [balanceAccount, setBalanceAccount] = React.useState("");
   const [balanceAmount, setBalanceAmount] = React.useState("");
   const [balanceCurrency, setBalanceCurrency] = React.useState(settings.defaultCurrency);
-  const [editingBalanceIndex, setEditingBalanceIndex] = React.useState<number | null>(null);
-
-  React.useEffect(() => {
-    setBalanceCurrency(settings.defaultCurrency);
-  }, [settings.defaultCurrency]);
-
-  function getTransactionMetadata(metadata: TransactionMetadataEntry[] | undefined, key: string): string {
-    return metadata?.find((m) => m.entry[0] === key)?.entry[1] ?? "";
-  }
-
-  function mergeTransactionMetadata(
-    metadata: TransactionMetadataEntry[] | undefined,
-    note: string,
-    document: string
-  ): TransactionMetadataEntry[] | undefined {
-    if (note === getTransactionMetadata(metadata, "note") && document === getTransactionMetadata(metadata, "document")) return metadata;
-    const next = (metadata ?? []).filter((m) => m.entry[0] !== "note" && m.entry[0] !== "document");
-    if (note.trim()) next.unshift({ entry: ["note", note.trim()], postingIndex: 0 });
-    if (document.trim()) next.unshift({ entry: ["document", document.trim()], postingIndex: 0 });
-    return next.length > 0 ? next : undefined;
-  }
+  const [editingBalance, setEditingBalance] = React.useState<BalanceDirective | null>(null);
 
   const openGeneralLedger = React.useCallback((accountName: string) => {
     const fy = getFiscalYearRange(currentFiscalYear, settings.fiscalYearStartMonth);
@@ -197,7 +184,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     setter((prev) => {
       const next = [...prev];
       if (field === "amount") {
-        next[idx] = { ...next[idx], amount: value === "" ? null : Number(value) };
+        next[idx] = { ...next[idx], amountInput: value, amount: value === "" ? null : Number(value) };
       } else if (field === "taxCategory") {
         next[idx] = { ...next[idx], taxCategory: value ? (value as TaxCategory) : undefined };
       } else if (field === "account") {
@@ -210,7 +197,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         next[idx] = newEntry;
         // Auto-fill amount from the other side when selecting account
         if (next.length === 1 && otherEntries.length === 1 && newEntry.amount === null && otherEntries[0].amount !== null) {
-          next[idx] = { ...next[idx], ...newEntry, amount: otherEntries[0].amount };
+          next[idx] = { ...next[idx], ...newEntry, amount: otherEntries[0].amount, amountInput: otherEntries[0].amountInput };
         }
       }
       return next;
@@ -237,26 +224,32 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
       ...creditEntries.map((entry) => ({ entry, sign: -1 })),
     ].filter(({ entry }) => entry.account)
       .sort((a, b) => (a.entry.originalIndex ?? Infinity) - (b.entry.originalIndex ?? Infinity));
+    if (entries.some(({ entry }) => entry.amountInput && !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(entry.amountInput))) {
+      return void new Notice(t("error.invalidAmount"));
+    }
     const postings: Posting[] = entries.map(({ entry, sign }) => {
-      const { originalIndex: _index, ...posting } = entry;
+      const { originalIndex: _index, amountInput, exactAmount: _exact, ...posting } = entry;
+      const raw = amountInput ?? decimalAmount(entry).abs().toFixed();
       return {
         ...posting,
-        amount: posting.amount === null ? null : sign * Math.abs(posting.amount),
+        ...(posting.amount === null ? { amount: null }
+          : amountFields((sign < 0 ? "-" : "") + raw.replace(/^[+-]/, ""))),
         currency: posting.currency || settings.defaultCurrency,
       };
     });
-    if (!txnDate || postings.some((p) => !ledger.accounts.some((a) => a.name === p.account))) {
+    if (!txnDate || postings.some((p) => !ledger.accounts.some((a) => a.name === p.account && activeOn(a, txnDate)))) {
       return void new Notice(t("txn.invalid"));
     }
 
+    const markers = parseTagsAndLinks(txnMarkers);
+    if (!markers) return void new Notice(t("txn.invalidMarkers"));
     const txn: Omit<Transaction, "id"> = {
       date: txnDate,
       flag: txnFlag,
       payee: txnPayee || undefined,
       narration: txnNarration,
       postings,
-      tags: original?.tags ?? [],
-      links: original?.links ?? [],
+      ...markers,
       metadata: mergeTransactionMetadata(original?.metadata, txnNote, txnDocument),
     };
 
@@ -286,11 +279,11 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
 
   /** Filter accounts by side: debit=Expenses+Assets, credit=Assets+Liabilities+Income */
   function accountsForSide(side: "debit" | "credit") {
-    if (showAllAccounts) return ledger!.accounts;
+    if (showAllAccounts) return ledger.accounts;
     const debitTypes = new Set(["Expenses", "Assets"]);
     const creditTypes = new Set(["Assets", "Liabilities", "Income", "Equity"]);
     const allowed = side === "debit" ? debitTypes : creditTypes;
-    return ledger!.accounts.filter((a) => allowed.has(a.type));
+    return ledger.accounts.filter((a) => allowed.has(a.type));
   }
 
   function renderPostingGroup(side: "debit" | "credit", label: string, entries: PostingEntry[]) {
@@ -312,7 +305,8 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
             </select>
             <input
               type="number"
-              value={e.amount === null ? "" : e.amount}
+              step="any"
+              value={e.amountInput ?? e.amount ?? ""}
               onChange={(ev) => handleEntryChange(side, i, "amount", ev.target.value)}
               placeholder={t("amount")}
             />
@@ -351,6 +345,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
 
     const fullName = `${accType}:${accName}`;
     if (!accDate || !isValidAccountName(fullName)) return void new Notice(t("rename.error.invalid"));
+    if (ledger.accounts.some(a => a.name === fullName)) return void new Notice(t("error.duplicateAccount"));
     const account: Account = {
       name: fullName,
       type: accType,
@@ -366,46 +361,28 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
 
   async function handleSubmitBalance() {
     if (!balanceDate || !ledger || !balanceAccount || balanceAmount === "") return;
-    const amount = Number(balanceAmount);
-    if (!Number.isFinite(amount)) return;
-
-    const balanceDirective = {
-      type: "balance" as const,
-      date: balanceDate,
-      account: balanceAccount,
-      amount,
-      currency: balanceCurrency || settings.defaultCurrency,
+    if (!Number.isFinite(Number(balanceAmount)) || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(balanceAmount)) {
+      return void new Notice(t("error.invalidAmount"));
+    }
+    const currency = balanceCurrency || settings.defaultCurrency;
+    if (!/^[A-Z][A-Z0-9]*$/.test(currency)) return void new Notice(t("settings.invalidCurrency"));
+    const account = ledger.accounts.find(a => a.name === balanceAccount);
+    if (!account || !activeOn(account, balanceDate)) return void new Notice(t("txn.invalid"));
+    const balanceDirective: BalanceDirective = {
+      type: "balance", date: balanceDate, account: balanceAccount, ...amountFields(balanceAmount), currency,
     };
-    const newLedger = editingBalanceIndex === null
-      ? addBalanceDirective(ledger, balanceDirective)
-      : refreshErrors({
-        ...ledger,
-        directives: ledger.directives.map((dir, i) => i === editingBalanceIndex ? { ...dir, ...balanceDirective } : dir),
-      });
+    const newLedger = editingBalance
+      ? updateBalanceDirective(ledger, editingBalance, balanceDirective)
+      : addBalanceDirective(ledger, balanceDirective);
+    if (!newLedger) return void new Notice(t("file.changed"));
     if (!await saveLedger(newLedger)) return;
     setBalanceAmount("");
-    setEditingBalanceIndex(null);
+    setEditingBalance(null);
     setView("main");
   }
 
   function handleEditBalanceFromError(error: LedgerError) {
-    if (!ledger || !error.messageArgs) return;
-    const [account, date, , currency] = error.messageArgs;
-    const index = ledger.directives.findIndex((dir) =>
-      dir.type === "balance" &&
-      dir.account === String(account) &&
-      dir.date === String(date) &&
-      dir.currency === String(currency)
-    );
-    if (index === -1) return;
-    const dir = ledger.directives[index];
-    if (dir.type !== "balance") return;
-    setEditingBalanceIndex(index);
-    setBalanceDate(dir.date);
-    setBalanceAccount(dir.account);
-    setBalanceAmount(String(dir.amount));
-    setBalanceCurrency(dir.currency);
-    setView("addBalance");
+    if (error.directiveIndex !== undefined) startEditBalanceDirective(error.directiveIndex);
   }
 
   function startEditBalanceDirective(index: number) {
@@ -413,10 +390,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     const dir = ledger.directives[index];
     if (dir.type !== "balance") return;
     setShowBalancesModal(false);
-    setEditingBalanceIndex(index);
+    setEditingBalance(dir);
     setBalanceDate(dir.date);
     setBalanceAccount(dir.account);
-    setBalanceAmount(String(dir.amount));
+    setBalanceAmount(decimalAmount(dir).toFixed());
     setBalanceCurrency(dir.currency);
     setView("addBalance");
   }
@@ -445,12 +422,15 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
 
   async function handleCarryForward() {
     if (!ledger) return;
-    const issue = ledger.errors.find(error => error.line !== undefined);
-    if (issue) return void new Notice(tFormat("file.parseError", issue.line!) + " " + issue.message);
     const nextYear = currentFiscalYear + 1;
+    let newLedger: LedgerData;
+    try {
+      newLedger = carryForward(ledger, nextYear, settings.fiscalYearStartMonth, settings.defaultCurrency);
+    } catch (error) {
+      const detail = ledger.errors[0] ? formatLedgerErrorMessage(ledger.errors[0]) : String(error);
+      return void new Notice(tFormat("fiscal.cannotClose", detail));
+    }
     if (!await store.confirm(tFormat("fiscal.carryForwardConfirm", nextYear))) return;
-
-    const newLedger = carryForward(ledger, nextYear, settings.fiscalYearStartMonth, settings.defaultCurrency);
     await api.createYear(nextYear, newLedger);
   }
 
@@ -526,7 +506,6 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   async function handleDeleteTemplate(id: string) {
     const templates = store.templates.filter((t) => t.id !== id);
     await api.storage.set("journalTemplates", templates);
-    // Note: deleted command names remain in autocomplete until reload (host has no unregister API)
   }
 
   async function handleResetTemplates() {
@@ -609,6 +588,9 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     setTxnDate(date);
     setTxnPayee(payee);
     setTxnNarration(narration);
+    setTxnMarkers("");
+    setTxnNote("");
+    setTxnDocument("");
     setTxnFlag("*");
     setDebitEntries(debits.length > 0 ? debits : [emptyEntry()]);
     setCreditEntries(credits.length > 0 ? credits : [emptyEntry()]);
@@ -620,7 +602,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     setView("addTransaction");
   }
 
-  async function handleTemplateSubmit() {
+  function handleTemplateSubmit() {
     const input = templateInput.trim();
     if (!ledger) return;
     if (!input) return;
@@ -646,8 +628,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           debits.push({ ...p });
         }
       }
-      const today = localDate();
-      prefillForm(today, tmpl.payee || "", parsed.narration || tmpl.narration, debits, credits);
+      prefillForm(defaultDate, tmpl.payee || "", parsed.narration || tmpl.narration, debits, credits);
       return;
     }
 
@@ -679,6 +660,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
             suggestions={ledger ? collectNarrations(ledger, txnPayee || undefined).map((c) => c.label) : []}
             placeholder={t("txn.narration")}
           />
+
+          <label>{t("txn.markers")}</label>
+          <input type="text" value={txnMarkers} onChange={e => setTxnMarkers(e.target.value)}
+            placeholder="#travel ^trip-2026" />
 
           <label>{t("txn.note")}</label>
           <input
@@ -719,7 +704,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         </div>
 
         <div className="accounting-form-actions">
-          <button className="accounting-btn accounting-btn-primary" onClick={handleSubmitTransaction}>
+          <button className="accounting-btn accounting-btn-primary" onClick={() => void handleSubmitTransaction().catch(notifyError)}>
             {t("save")}
           </button>
           <button
@@ -763,7 +748,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         </div>
 
         <div className="accounting-form-actions">
-          <button className="accounting-btn accounting-btn-primary" onClick={handleSubmitAccount}>
+          <button className="accounting-btn accounting-btn-primary" onClick={() => void handleSubmitAccount().catch(notifyError)}>
             {t("save")}
           </button>
           <button className="accounting-btn" onClick={() => setView("main")}>
@@ -777,7 +762,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   if (view === "addBalance") {
     return (
       <div className="accounting-panel">
-        <h3>{editingBalanceIndex === null ? t("balance.new") : t("balance.edit")}</h3>
+        <h3>{editingBalance === null ? t("balance.new") : t("balance.edit")}</h3>
         <div className="accounting-form">
           <label>{t("date")}</label>
           <input type="date" value={balanceDate} onChange={(e) => setBalanceDate(e.target.value)} />
@@ -809,10 +794,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         </div>
 
         <div className="accounting-form-actions">
-          <button className="accounting-btn accounting-btn-primary" onClick={handleSubmitBalance}>
+          <button className="accounting-btn accounting-btn-primary" onClick={() => void handleSubmitBalance().catch(notifyError)}>
             {t("save")}
           </button>
-          <button className="accounting-btn" onClick={() => { setEditingBalanceIndex(null); setView("main"); }}>
+          <button className="accounting-btn" onClick={() => { setEditingBalance(null); setView("main"); }}>
             {t("cancel")}
           </button>
         </div>
@@ -828,7 +813,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <button className="accounting-btn accounting-btn-primary" onClick={() => startEditTemplate(null)}>
             + {t("template.new")}
           </button>
-          <button className="accounting-btn accounting-btn-sm" onClick={handleResetTemplates}>
+          <button className="accounting-btn accounting-btn-sm" onClick={() => void handleResetTemplates().catch(notifyError)}>
             {t("template.resetDefaults")}
           </button>
         </div>
@@ -842,7 +827,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
                   <button className="accounting-btn accounting-btn-sm" onClick={() => startEditTemplate(tmpl)}>
                     {t("edit")}
                   </button>
-                  <button className="accounting-btn accounting-btn-sm" onClick={() => handleDeleteTemplate(tmpl.id)}>
+                  <button className="accounting-btn accounting-btn-sm" onClick={() => void handleDeleteTemplate(tmpl.id).catch(notifyError)}>
                     {t("delete")}
                   </button>
                 </div>
@@ -950,7 +935,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         </div>
 
         <div className="accounting-form-actions">
-          <button className="accounting-btn accounting-btn-primary" onClick={handleSaveTemplate}>
+          <button className="accounting-btn accounting-btn-primary" onClick={() => void handleSaveTemplate().catch(notifyError)}>
             {t("save")}
           </button>
           <button className="accounting-btn" onClick={() => setView("templates")}>
@@ -991,16 +976,14 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         <button className="accounting-btn accounting-btn-sm" onClick={api.openLedger}>
           {tFormat("fiscal.year", currentFiscalYear)} ▾
         </button>
-        <button className="accounting-link" onClick={handleCarryForward}>
+        <button className="accounting-link" onClick={() => void handleCarryForward().catch(notifyError)}>
           {t("fiscal.carryForward")} <Icon name="next" size={14} />
         </button>
       </div>
 
       <div className="accounting-entry">
         <button className="accounting-btn accounting-btn-primary" onClick={() => {
-          prefillForm(localDate(), "", "", [], []);
-          setTxnNote("");
-          setTxnDocument("");
+          prefillForm(defaultDate, "", "", [], []);
         }}>
           <Icon name="plus" size={18} />{t("txn.new")}
         </button>
@@ -1019,8 +1002,8 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         <button
           title={t("balance.new")}
           onClick={() => {
-            setEditingBalanceIndex(null);
-            setBalanceDate(localDate());
+            setEditingBalance(null);
+            setBalanceDate(defaultDate);
             setBalanceAccount("");
             setBalanceAmount("");
             setBalanceCurrency(settings.defaultCurrency);
@@ -1250,7 +1233,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         <button className="accounting-btn" onClick={() => setShowImport(true)}>
           <Icon name="upload" />{t("import.csv")}
         </button>
-        <button className="accounting-btn" onClick={handleExportFreeeCSV} disabled={exporting}>
+        <button className="accounting-btn" onClick={() => void handleExportFreeeCSV().catch(notifyError)} disabled={exporting}>
           <Icon name="download" />{exporting ? t("export.exporting") : t("export.freeeCSV")}
         </button>
       </div>

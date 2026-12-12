@@ -154,7 +154,7 @@ describe("formatter", () => {
     const text = [
       '2024-01-15 * "Lunch"',
       "  Expenses:Food  800 JPY",
-      "    tax-category: taxable_8",
+      '    tax-category: "taxable_8"',
       "  Assets:Cash  -800 JPY",
     ].join("\n");
     expect(format(parse(text), 0)).toBe(text + "\n");
@@ -164,7 +164,7 @@ describe("formatter", () => {
     const text = [
       '2024-01-15 * "Lunch"',
       "  Expenses:Food  800 JPY",
-      "    tax-category: taxable_10",
+      '    tax-category: "taxable_10"',
       "    note: receipt",
       "  Assets:Cash  -800 JPY",
     ].join("\n");

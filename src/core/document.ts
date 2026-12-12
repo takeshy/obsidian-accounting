@@ -1,3 +1,4 @@
+import Big from "big.js";
 import { Directive, LedgerData } from "../types";
 import { parse } from "./parser";
 import { refreshErrors } from "./ledger";
@@ -13,7 +14,7 @@ export function readLedger(text: string) {
 
 function tokens(text: string) {
   return (text.match(/"(?:\\.|[^"\\])*"|[^\s]+/g) ?? []).map(token =>
-    /^-?\d[\d,]*(?:\.\d+)?$/.test(token) ? String(Number(token.replace(/,/g, ""))) : token
+    /^-?\d[\d,]*(?:\.\d+)?$/.test(token) ? new Big(token.replace(/,/g, "")).toFixed() : token
   );
 }
 

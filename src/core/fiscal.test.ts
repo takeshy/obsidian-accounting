@@ -1,5 +1,7 @@
+import { parse } from "./parser";
+import { format } from "./formatter";
 import { describe, it, expect } from "vitest";
-import { getFiscalYear, getFiscalYearRange, getFiscalYearFileName, carryForward } from "./fiscal";
+import { getFiscalYear, getFiscalYearRange, getFiscalYearFileName, createFiscalLedger, carryForward } from "./fiscal";
 import { addTransaction, createEmptyLedger, calculateBalances, getBalancesByType, sumBalances } from "./ledger";
 import { generateBalanceSheet } from "./reports";
 import { LedgerData } from "../types";
@@ -62,7 +64,7 @@ describe("getFiscalYearFileName", () => {
 
 describe("carryForward", () => {
   function buildLedger(): LedgerData {
-    let l = createEmptyLedger("JPY", "japan_sole_proprietor");
+    let l = createEmptyLedger("JPY", "japan_sole_proprietor", "2024-01-01");
     // Salary: Income → Assets
     l = addTransaction(l, {
       date: "2024-01-25",
@@ -168,9 +170,37 @@ describe("carryForward", () => {
   });
 
   it("handles empty ledger", () => {
-    const empty = createEmptyLedger("JPY", "japan_sole_proprietor");
+    const empty = createEmptyLedger("JPY", "japan_sole_proprietor", "2024-01-01");
     const newLedger = carryForward(empty, 2025, 1, "JPY");
     expect(newLedger.transactions).toHaveLength(0);
     expect(newLedger.accounts.length).toBe(empty.accounts.length);
   });
+});
+
+it("opens initial accounts on the chosen fiscal start and flags earlier transactions", () => {
+  const ledger = createFiscalLedger("books/2024.bean", 4, "JPY");
+  expect(ledger.accounts.every(a => a.openDate === "2024-04-01")).toBe(true);
+  const txn = { flag: "*" as const, narration: "", tags: [], links: [], postings: [
+    { account: "Assets:Cash", amount: 5, currency: "JPY" },
+    { account: "Income:Sales", amount: -5, currency: "JPY" },
+  ] };
+  expect(addTransaction(ledger, { ...txn, date: "2024-04-01" }).errors).toEqual([]);
+  expect(addTransaction(ledger, { ...txn, date: "2024-03-31" }).errors).toHaveLength(2);
+});
+
+it("blocks closing on parse errors, failed balance checks and unbalanced amounts", () => {
+  const accounts = "2024-01-01 open Assets:Cash USD\n2024-01-01 open Income:Sales USD\n";
+  for (const line of ['plugin "unknown"', "2024-01-02 balance Assets:Cash 1 USD",
+    '2024-01-01 * "A"\n  Assets:Cash 1 USD\n  Income:Sales -0.999 USD']) {
+    expect(() => carryForward(parse(accounts + line), 2025, 1, "USD")).toThrow();
+  }
+});
+
+it("carries forward precise decimal amounts and inferred postings", () => {
+  const ledger = parse('2024-01-01 open Assets:Cash USD\n2024-01-01 open Income:Sales USD\n' +
+    '2024-02-01 * "A"\n  Assets:Cash 0.123456789012345678 USD\n  Income:Sales\n' +
+    '2024-02-02 * "B"\n  Assets:Cash 0.2 USD\n  Income:Sales\n');
+  const text = format(carryForward(ledger, 2025, 1, "USD"));
+  expect(text).toContain("Assets:Cash  0.323456789012345678 USD");
+  expect(text).toContain("Equity:RetainedEarnings  -0.323456789012345678 USD");
 });

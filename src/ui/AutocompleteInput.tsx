@@ -67,7 +67,7 @@ export function AutocompleteInput(props: AutocompleteInputProps) {
           setShowSuggestions(true);
         }}
         onFocus={() => setShowSuggestions(true)}
-        onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+        onBlur={() => setShowSuggestions(false)}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         disabled={disabled}

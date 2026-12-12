@@ -4,6 +4,7 @@
 
 import * as React from "react";
 import { Notice } from "obsidian";
+import { notifyError } from "./notice";
 import { t, setLanguage } from "../i18n";
 
 import { AccountingSettings, DEFAULT_SETTINGS } from "../types";
@@ -29,23 +30,17 @@ export function SettingsPanel(props: SettingsPanelProps) {
   }, [props.language]);
 
   React.useEffect(() => {
-    (async () => {
-      const saved = (await props.api.storage.get("accountingSettings")) as Partial<AccountingSettings> | null;
-      if (saved) {
-        const merged = { ...DEFAULT_SETTINGS, ...saved };
-        setLocalSettings(merged);
-
-      }
-    })();
-  }, []);
+    void props.api.storage.get("accountingSettings").then(saved => {
+      if (saved) setLocalSettings({ ...DEFAULT_SETTINGS, ...saved as Partial<AccountingSettings> });
+    }).catch(notifyError);
+  }, [props.api]);
 
   async function handleSave() {
     if (!/^[A-Z][A-Z0-9]*$/.test(settings.defaultCurrency)) return void new Notice(t("settings.invalidCurrency"));
     try {
       await props.api.storage.set("accountingSettings", settings);
       new Notice(t("settings.saved"));
-    } catch (error) { new Notice(String(error)); }
-
+    } catch (error) { notifyError(error); }
   }
 
   function handleReset() {
@@ -119,7 +114,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
       </div>
 
       <div className="accounting-form-actions">
-        <button className="accounting-btn accounting-btn-primary" onClick={handleSave}>
+        <button className="accounting-btn accounting-btn-primary" onClick={() => void handleSave()}>
           {t("save")}
         </button>
         <button className="accounting-btn" onClick={handleReset}>

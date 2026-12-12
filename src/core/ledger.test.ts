@@ -1,3 +1,4 @@
+import { parse } from "./parser";
 import { describe, it, expect } from "vitest";
 import {
   isBalanced,
@@ -6,6 +7,7 @@ import {
   addTransaction,
   removeTransaction,
   addBalanceDirective,
+  updateBalanceDirective,
   createEmptyLedger,
   validate,
   refreshErrors,
@@ -515,7 +517,7 @@ describe("processPadDirectives", () => {
 
 it("recalculates pad per currency without writing synthetic transactions into the source", () => {
   const ledger: LedgerData = {
-    ...createEmptyLedger("JPY"),
+    ...createEmptyLedger("JPY", "default", "2025-01-01"),
     directives: [
       { type: "pad", date: "2025-01-01", account: "Assets:Cash", padAccount: "Equity:Opening-Balances" },
       { type: "balance", date: "2025-01-02", account: "Assets:Cash", currency: "USD", amount: 5.5 },
@@ -528,4 +530,15 @@ it("recalculates pad per currency without writing synthetic transactions into th
   expect(result.directives).toHaveLength(3);
   expect(calculateBalances(result)[0].balances).toEqual({ USD: 5.5, JPY: 1000 });
   expect(isBalanced({ postings: [] })).toBe(false);
+});
+
+it("rejects a stale balance edit after another save shifted the directives", () => {
+  const balances = '2025-01-02 balance Assets:Cash 1000 JPY\n2025-01-02 balance Income:Sales -1000 JPY\n';
+  const old = parse('2025-01-01 * "Sale"\n  Assets:Cash 1000 JPY\n  Income:Sales -1000 JPY\n' + balances);
+  const selected = old.directives[1];
+  if (selected.type !== "balance") throw new Error("Missing balance");
+  const current = parse(balances);
+  expect(updateBalanceDirective(current, selected, { ...selected, amount: 0 })).toBeNull();
+  expect(current.directives[1]).toMatchObject({ account: "Income:Sales", amount: -1000 });
+  expect(updateBalanceDirective(old, selected, { ...selected, amount: 0 })?.directives[1]).toMatchObject({ amount: 0 });
 });

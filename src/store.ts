@@ -14,9 +14,9 @@ export interface StoreState {
   templates: JournalTemplate[];
 }
 export interface LedgerStore extends StoreState {
-  setState(partial: Partial<StoreState>): void;
+  setState: (partial: Partial<StoreState>) => void;
   confirm(message: string): Promise<boolean>;
-  saveLedger(ledger: LedgerData): Promise<boolean>;
+  saveLedger: (ledger: LedgerData) => Promise<boolean>;
 }
 export const LedgerContext = React.createContext<LedgerStore | null>(null);
 export function useStore(): LedgerStore {

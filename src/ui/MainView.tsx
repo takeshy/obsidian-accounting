@@ -5,7 +5,9 @@
 import * as React from "react";
 import { t, tAccount, getLanguage } from "../i18n";
 import { useDisplayDate, useStore } from "../store";
-import { ReportType, LedgerData, AccountBalance, TransactionMetadataEntry } from "../types";
+import { ReportType, LedgerData, AccountBalance } from "../types";
+import { notifyError } from "./notice";
+import { getTxnMeta } from "../core/metadata";
 import { removeTransaction } from "../core/ledger";
 import { formatNum, currencyLabel, localDate } from "../format";
 
@@ -195,10 +197,6 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
   const store = useStore();
   const { filterDateFrom, filterDateTo, filterQuery, filterAccount, settings, saveLedger, setState } = store;
 
-  function getTxnMeta(metadata: TransactionMetadataEntry[] | undefined, key: string): string {
-    return metadata?.find((m) => m.entry[0] === key)?.entry[1] ?? "";
-  }
-
   let txns = [...ledger.transactions];
 
   // Apply filters
@@ -264,7 +262,7 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
             <button
               className="accounting-icon-btn accounting-btn-danger" aria-label={t("delete")}
               disabled={txn.generatedPad}
-              onClick={() => handleDelete(txn.id)}
+              onClick={() => void handleDelete(txn.id).catch(notifyError)}
               title={t("delete")}
             >
               <Icon name="delete" />
@@ -288,11 +286,12 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
               </div>
             ))}
           </div>
-          {txn.tags.length > 0 && (
+          {(txn.tags.length > 0 || txn.links.length > 0) && (
             <div className="accounting-txn-tags">
               {txn.tags.map((tag) => (
-                <span key={tag} className="accounting-tag">#{tag}</span>
+                <span key={"#" + tag} className="accounting-tag">#{tag}</span>
               ))}
+              {txn.links.map(link => <span key={"^" + link} className="accounting-tag">^{link}</span>)}
             </div>
           )}
           {(note || document) && (

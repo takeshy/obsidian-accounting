@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node esbuild.config.mjs --watch",
     "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "eslint src --max-warnings=0"
   },
   "keywords": [
     "obsidian",
@@ -16,15 +17,19 @@
   "author": "takeshy",
   "license": "MIT",
   "devDependencies": {
+    "@types/big.js": "^7.0.0",
     "@types/node": "^20.19.43",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
     "esbuild": "^0.28.1",
-    "obsidian": "^1.12.3",
+    "eslint": "9.39.5",
+    "eslint-plugin-obsidianmd": "0.4.2",
+    "obsidian": "1.13.1",
     "typescript": "^5.0.0",
     "vitest": "^4.1.10"
   },
   "dependencies": {
+    "big.js": "^7.0.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   }

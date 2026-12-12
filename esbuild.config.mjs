@@ -1,4 +1,9 @@
 import esbuild from "esbuild";
+import { readFileSync } from "node:fs";
+
+const licenses = ["big.js/LICENCE.md", "react/LICENSE", "react-dom/LICENSE", "scheduler/LICENSE"]
+  .map(path => path + "\n" + readFileSync(new URL("./node_modules/" + path, import.meta.url), "utf8").trim())
+  .join("\n\n");
 
 const options = {
   entryPoints: ["src/main.tsx"],
@@ -10,6 +15,7 @@ const options = {
   external: ["obsidian"],
   define: { "process.env.NODE_ENV": '"production"' },
   minify: true,
+  footer: { js: `/*!\n${licenses}\n*/` },
   logLevel: "info",
 };
 

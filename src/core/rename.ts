@@ -189,13 +189,14 @@ export function renameAccount(
         return { ...dir, account: countAccountChange(dir.account) };
       case "document":
         return { ...dir, account: countAccountChange(dir.account) };
-      case "transaction":
+      case "transaction": {
         const txn = dir.data;
         const newPostings = txn.postings.map((p) => ({
           ...p,
           account: countAccountChange(p.account),
         }));
         return { ...dir, data: { ...txn, postings: newPostings } };
+      }
       default:
         return dir;
     }
@@ -401,13 +402,14 @@ export function renameCurrency(
           currency: countCurrencyChange(dir.currency),
           targetCurrency: countCurrencyChange(dir.targetCurrency),
         };
-      case "transaction":
+      case "transaction": {
         const txn = dir.data;
         const newPostings = txn.postings.map((p) => ({
           ...p,
           currency: countCurrencyChange(p.currency),
         }));
         return { ...dir, data: { ...txn, postings: newPostings } };
+      }
       default:
         return dir;
     }
@@ -448,6 +450,6 @@ export function rename(
     case "currency":
       return renameCurrency(ledger, oldName, newName);
     default:
-      throw new Error(`Unknown rename target: ${target}`);
+      throw new Error("Unknown rename target");
   }
 }

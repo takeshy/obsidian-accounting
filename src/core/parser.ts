@@ -18,6 +18,8 @@ import {
   TaxCategory,
   TAX_CATEGORIES,
 } from "../types";
+import { amountFields } from "./amount";
+import { splitComment, stringValue } from "./metadata";
 import { uid } from "../format";
 
 /** Extract account type from full account name */
@@ -26,15 +28,8 @@ function accountType(name: string): AccountType | null {
   return ACCOUNT_TYPES.includes(prefix as AccountType) ? (prefix as AccountType) : null;
 }
 
-/** Split a trailing comment without treating semicolons inside strings as comments. */
-function splitComment(line: string): [string, string?] {
-  const suffix = line.match(/^(?:[^";]|"(?:\\.|[^"\\])*")*(;.*)$/)?.[1];
-  return suffix ? [line.slice(0, -suffix.length).trimEnd(), suffix] : [line];
-}
-
 function unquote(value: string): string {
-  try { return JSON.parse('"' + value + '"'); }
-  catch { return value; }
+  return stringValue('"' + value + '"');
 }
 
 /** Parse a beancount-format string into LedgerData */
@@ -138,7 +133,7 @@ export function parse(text: string, spans?: { start: number; end: number }[]): L
           type: "balance",
           date,
           account: balanceMatch[1],
-          amount: parseAmount(balanceMatch[2]),
+          ...amountFields(balanceMatch[2]),
           currency: balanceMatch[3],
         });
         i++;
@@ -217,7 +212,7 @@ export function parse(text: string, spans?: { start: number; end: number }[]): L
           type: "price",
           date,
           currency: priceMatch[1],
-          amount: parseAmount(priceMatch[2]),
+          ...amountFields(priceMatch[2]),
           targetCurrency: priceMatch[3],
         });
         i++;
@@ -298,7 +293,7 @@ export function parse(text: string, spans?: { start: number; end: number }[]): L
           if (postingMatch) {
             postings.push({
               account: postingMatch[1],
-              amount: postingMatch[2] !== undefined ? parseAmount(postingMatch[2]) : null,
+              ...(postingMatch[2] !== undefined ? amountFields(postingMatch[2]) : { amount: null }),
               currency: postingMatch[3] || "",
               ...(comment ? { comment } : {}),
             });
@@ -313,9 +308,11 @@ export function parse(text: string, spans?: { start: number; end: number }[]): L
           if (p.metadata) {
             const taxIdx = p.metadata.findIndex(([k]) => k === "tax-category");
             if (taxIdx !== -1) {
-              const value = p.metadata[taxIdx][1];
+              const [token, comment] = splitComment(p.metadata[taxIdx][1]);
+              const value = stringValue(token);
               if (TAX_CATEGORIES.includes(value as TaxCategory)) {
                 p.taxCategory = value as TaxCategory;
+                if (comment) p.taxComment = comment;
                 p.metadata.splice(taxIdx, 1);
                 if (p.metadata.length === 0) p.metadata = undefined;
               }
@@ -361,11 +358,4 @@ export function parse(text: string, spans?: { start: number; end: number }[]): L
     transactions,
     errors,
   };
-}
-
-/** Parse a number string, handling comma-separated formats */
-function parseAmount(s: string): number {
-  // Remove commas used as thousand separators
-  const cleaned = s.replace(/,/g, "");
-  return Number(cleaned) || 0;
 }

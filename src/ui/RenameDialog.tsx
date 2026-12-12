@@ -74,7 +74,7 @@ export function RenameDialog(props: RenameDialogProps) {
           <button className="accounting-btn" onClick={onClose}>{t("cancel")}</button>
           <button
             className="accounting-btn accounting-btn-primary"
-            onClick={handleSubmit}
+            onClick={() => void handleSubmit()}
             disabled={!newName || newName === oldName}
           >
             {t("rename")}

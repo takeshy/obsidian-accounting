@@ -1,3 +1,4 @@
+import { notifyError } from "./notice";
 import { useDisplayDate } from "../store";
 import { Notice } from "obsidian";
 /**
@@ -9,7 +10,7 @@ import { t, tFormat, tAccount } from "../i18n";
 import { LedgerData, AccountingSettings } from "../types";
 import {
   BANK_PRESETS,
-  rowToTransaction,
+  findBankDuplicates,
   ParsedRow,
   decodeFile,
   detectFormat,
@@ -17,7 +18,6 @@ import {
   importRows,
 } from "../core/csv-import";
 
-import { checkDuplicates } from "../core/dedup";
 
 interface CsvImportDialogProps {
   ledger: LedgerData;
@@ -33,7 +33,7 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
   const [step, setStep] = React.useState<Step>("file");
   const [presetId, setPresetId] = React.useState("generic");
   const [bankAccount, setBankAccount] = React.useState("");
-  const [rows, setRows] = React.useState<ParsedRow[]>([]);
+  const [rows, setRows] = React.useState<(ParsedRow & { duplicate: boolean })[]>([]);
   const [fileBuffer, setFileBuffer] = React.useState<ArrayBuffer | null>(null);
   const [error, setError] = React.useState("");
 
@@ -91,11 +91,11 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
         setError(t("import.noData"));
         return;
       }
-      const candidates = parsed.map(row => ({ ...rowToTransaction(row, bankAccount, settings.defaultCurrency), id: "" }));
-      const duplicates = checkDuplicates(ledger.transactions, candidates);
+      const duplicates = findBankDuplicates(ledger, parsed, bankAccount, settings.defaultCurrency);
       setRows(parsed.map((row, i) => ({
         ...row,
-        enabled: !duplicates[i].isDuplicate,
+        enabled: !duplicates[i],
+        duplicate: duplicates[i],
         counterpartAccount: ledger.accounts.some(a => a.name === row.counterpartAccount && a.name !== bankAccount)
           ? row.counterpartAccount : "",
       })));
@@ -190,7 +190,7 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
                           />
                         </td>
                         <td>{displayDate(row.date)}</td>
-                        <td>{row.description}</td>
+                        <td>{row.description}{row.duplicate && <small> ({t("import.duplicate")})</small>}</td>
                         <td style={{ textAlign: "right" }} className={row.withdrawal !== 0 ? "accounting-negative" : ""}>
                           {row.withdrawal !== 0 ? row.withdrawal.toLocaleString() : ""}
                         </td>
@@ -235,7 +235,7 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
           {step === "preview" && (
             <button
               className="accounting-btn accounting-btn-primary"
-              onClick={handleImport}
+              onClick={() => void handleImport().catch(notifyError)}
               disabled={enabledCount === 0 || rows.some(row => row.enabled && !row.counterpartAccount)}
             >
               {t("import.confirm")} ({enabledCount})

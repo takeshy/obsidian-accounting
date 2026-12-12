@@ -3,10 +3,13 @@
  */
 
 import { LedgerData, Account, Directive, Posting } from "../types";
+import Big from "big.js";
+import { amountFields } from "./amount";
 import { uid, localDate } from "../format";
 import {
-  calculateBalances,
-  getBalancesByType,
+  createEmptyLedger,
+  exactBalances,
+  getAccountType,
   refreshErrors,
 } from "./ledger";
 
@@ -19,9 +22,20 @@ export function getFiscalYear(date: string, startMonth: number): number {
   return month < startMonth ? year - 1 : year;
 }
 
+function yearFromPath(path: string) {
+  const year = /(?:^|\/)(\d{4})\.(?:beancount|bean|ledger)$/i.exec(path);
+  return year ? Number(year[1]) : undefined;
+}
+
+export function createFiscalLedger(path: string, startMonth: number, currency: string) {
+  const year = yearFromPath(path) ?? getFiscalYear(localDate(), startMonth);
+  const { start } = getFiscalYearRange(year, startMonth);
+  return createEmptyLedger(currency, currency === "JPY" ? "japan_sole_proprietor" : "default", start);
+}
+
 export function getLedgerYear(name: string, ledger: LedgerData, startMonth: number) {
-  const year = /^(\d{4})\.(?:beancount|bean|ledger)$/i.exec(name);
-  if (year) return Number(year[1]);
+  const year = yearFromPath(name);
+  if (year !== undefined) return year;
   const last = ledger.transactions.reduce((date, txn) => txn.date > date ? txn.date : date, "");
   return getFiscalYear(last || localDate(), startMonth);
 }
@@ -62,12 +76,16 @@ export function carryForward(
   startMonth: number,
   currency: string
 ): LedgerData {
+  const source = refreshErrors(oldLedger);
+  if (source.errors.length) throw new Error(source.errors[0].message);
   const { start } = getFiscalYearRange(newYear, startMonth);
   const end = getFiscalYearRange(newYear - 1, startMonth).end;
-  const balances = calculateBalances(oldLedger, end);
-  const byType = getBalancesByType(balances);
+  const balances = exactBalances(source, end);
   const retained = "Equity:RetainedEarnings";
-  const nonzero = new Set(balances.filter(b => Object.values(b.balances).some(v => v !== 0)).map(b => b.account));
+  const nonzero = new Set<string>();
+  for (const [account, units] of balances) {
+    if ([...units.values()].some(v => !v.eq(0))) nonzero.add(account);
+  }
   const accounts: Account[] = oldLedger.accounts
     .filter(a => !a.closeDate || a.closeDate >= start || nonzero.has(a.name))
     .map(a => ({
@@ -76,23 +94,22 @@ export function carryForward(
       closeDate: a.closeDate && a.closeDate >= start ? a.closeDate : undefined,
     }));
   const openings = new Map<string, Posting[]>();
-  const earnings = new Map<string, number>();
-  for (const type of ["Assets", "Liabilities", "Equity", "Income", "Expenses"] as const) {
-    for (const balance of byType[type]) {
-      for (const [unit, amount] of Object.entries(balance.balances)) {
-        if (!amount) continue;
-        if (type === "Income" || type === "Expenses" || balance.account === retained) {
-          earnings.set(unit, (earnings.get(unit) ?? 0) + amount);
-        } else {
-          const postings = openings.get(unit) ?? [];
-          postings.push({ account: balance.account, amount, currency: unit });
-          openings.set(unit, postings);
-        }
+  const earnings = new Map<string, Big>();
+  for (const [account, units] of balances) {
+    const type = getAccountType(account);
+    for (const [unit, amount] of units) {
+      if (amount.eq(0)) continue;
+      if (type === "Income" || type === "Expenses" || account === retained) {
+        earnings.set(unit, amount.plus(earnings.get(unit) ?? 0));
+      } else {
+        const postings = openings.get(unit) ?? [];
+        postings.push({ account, ...amountFields(amount), currency: unit });
+        openings.set(unit, postings);
       }
     }
   }
   for (const [unit, amount] of earnings) {
-    if (!amount) continue;
+    if (amount.eq(0)) continue;
     let account = accounts.find(a => a.name === retained);
     if (!account) {
       account = { name: retained, type: "Equity", currencies: [], openDate: start };
@@ -102,7 +119,7 @@ export function carryForward(
       account.currencies = [...account.currencies, unit];
     }
     const postings = openings.get(unit) ?? [];
-    postings.push({ account: retained, amount, currency: unit });
+    postings.push({ account: retained, ...amountFields(amount), currency: unit });
     openings.set(unit, postings);
   }
   const directives: Directive[] = [
@@ -121,11 +138,13 @@ export function carryForward(
     transactions.push(txn);
     directives.push({ type: "transaction", data: txn });
   }
-  return refreshErrors({
+  const next = refreshErrors({
     directives,
     options: { operating_currency: currency },
     accounts,
     transactions,
     errors: [],
   });
+  if (next.errors.length) throw new Error(next.errors[0].message);
+  return next;
 }

@@ -33,7 +33,11 @@ const translations: Record<string, Record<string, string>> = {
     "account.equity.short": "EQU",
 
     // Transaction
-    "file.parseError": "Cannot carry forward: could not read line {0}.",
+    "fiscal.cannotClose": "Resolve ledger issues before closing the year. {0}",
+    "error.invalidAmount": "Enter a valid decimal amount.",
+    "txn.markers": "Tags and links",
+    "txn.invalidMarkers": "Separate #tags and ^links with spaces. Use letters A–Z, digits, dots, hyphens or underscores.",
+    "import.duplicate": "Possible duplicate",
     "txn.invalid": "Choose an open account for each posting and enter the transaction date.",
     "file.changed": "The ledger changed or is being saved. Reopen it and retry.",
     "settings.invalidCurrency": "Enter a currency code such as JPY or USD.",
@@ -324,8 +328,12 @@ const translations: Record<string, Record<string, string>> = {
     "account.equity.short": "純資",
 
     // Transaction
-    "file.parseError": "{0} 行目を読み取れないため年度繰越ができません。",
-    "txn.invalid": "各明細の勘定科目と仕訳の日付を指定してください。",
+    "fiscal.cannotClose": "帳簿の問題を解消してから年度繰越してください。{0}",
+    "error.invalidAmount": "金額を整数または小数で入力してください。",
+    "txn.markers": "タグとリンク",
+    "txn.invalidMarkers": "#タグ と ^リンク は半角英数字、ピリオド、ハイフン、アンダースコアで入力し、スペースで区切ってください。",
+    "import.duplicate": "重複の可能性",
+    "txn.invalid": "日付と、その日に使用できる勘定科目を指定してください。",
     "file.changed": "帳簿が変更されたか、保存中です。開き直して再試行してください。",
     "settings.invalidCurrency": "JPY や USD などの通貨コードを入力してください。",
     "txn.new": "新規取引",
