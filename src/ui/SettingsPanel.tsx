@@ -4,12 +4,14 @@
 
 import * as React from "react";
 import { Notice } from "obsidian";
+import { Icon } from "./Icon";
 import { notifyError } from "./notice";
 import { t, setLanguage } from "../i18n";
 
 import { AccountingSettings, DEFAULT_SETTINGS } from "../types";
 
 interface PluginAPI {
+  openGuide: () => void;
   storage: {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
@@ -49,7 +51,12 @@ export function SettingsPanel(props: SettingsPanelProps) {
 
   return (
     <div className="accounting-settings">
-      <h3>{t("plugin.name")} - {t("settings.title")}</h3>
+      <div className="accounting-panel-header">
+        <h3>{t("plugin.name")} - {t("settings.title")}</h3>
+        <button className="accounting-link" onClick={props.api.openGuide} aria-label={t("guide.open")}>
+          <Icon name="help" />{t("guide.button")}
+        </button>
+      </div>
 
       <div className="accounting-form">
         <label>{t("settings.defaultCurrency")}</label>

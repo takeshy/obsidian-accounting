@@ -13,6 +13,7 @@ const options = {
   format: "cjs",
   target: "es2020",
   external: ["obsidian"],
+  loader: { ".png": "dataurl" },
   define: { "process.env.NODE_ENV": '"production"' },
   minify: true,
   footer: { js: `/*!\n${licenses}\n*/` },

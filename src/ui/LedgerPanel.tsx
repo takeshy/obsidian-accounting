@@ -53,6 +53,7 @@ interface PluginAPI {
   };
   exportCsv(name: string, content: string): Promise<void>;
   openLedger: () => void;
+  openGuide: () => void;
   createYear(year: number, ledger: LedgerData): Promise<void>;
 }
 
@@ -966,9 +967,14 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     <div className="accounting-panel">
       <div className="accounting-panel-header">
         <h3><span className="accounting-brand"><Icon name="book" size={20} /></span>{t("plugin.name")}</h3>
-        <button className="accounting-link" onClick={() => openReport("dashboard")}>
-          <Icon name="dashboard" size={15} />{t("report.dashboard")}
-        </button>
+        <div className="accounting-panel-links">
+          <button className="accounting-link" onClick={() => openReport("dashboard")} aria-label={t("report.dashboard")}>
+            <Icon name="dashboard" size={15} /><span>{t("report.dashboard")}</span>
+          </button>
+          <button className="accounting-link" onClick={api.openGuide} aria-label={t("guide.open")}>
+            <Icon name="help" size={16} />{t("guide.button")}
+          </button>
+        </div>
       </div>
 
       <div className="accounting-year">

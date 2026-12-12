@@ -15,6 +15,10 @@ Keep a double-entry ledger in your Obsidian vault. Open a Beancount file to reco
 2. Copy `main.js`, `manifest.json`, and `styles.css` to `<vault>/.obsidian/plugins/accounting/`.
 3. Reload Obsidian Desktop (1.8.7 or later). Enable **Accounting** under **Settings → Community plugins**.
 
+## Built-in guide
+
+Run **Accounting: Open user guide** from the command palette, even before creating a ledger. You can also click **Guide** at the top of a ledger or in **Settings → Accounting**. The guide includes 11 topics with sample entries and screenshots. Click a screenshot to enlarge it. All content works offline and follows Obsidian's language setting (English or Japanese). [Preview the guide](docs/guide-en.png)
+
 ## Open a ledger
 
 Choose **Accounting: Create ledger** in the command palette. The suggested path is `accounting/<year>.beancount`. You can choose a different folder or file name. Set up your currency, fiscal start month and default folder in **Settings → Accounting**. Initial accounts open on the first day of the fiscal year. To enter past transactions, name the ledger after the starting year, for example `2025.beancount` for April 2025 through March 2026 when the start month is April.

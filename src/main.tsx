@@ -9,6 +9,7 @@ import { createFiscalLedger, getFiscalYear, getFiscalYearFileName } from "./core
 import { localDate } from "./format";
 import { format } from "./core/formatter";
 import { getDefaultTemplates } from "./core/templates";
+import { GuideModal } from "./guide/GuideModal";
 import { setLanguage, t } from "./i18n";
 import { LedgerContext, StoreState } from "./store";
 import { AccountingSettings, DEFAULT_SETTINGS, JournalTemplate, LedgerData } from "./types";
@@ -75,6 +76,7 @@ export default class AccountingPlugin extends Plugin {
     }
     this.addCommand({ id: "open-ledger", name: label("Open ledger", "帳簿を開く"), callback: () => this.pick() });
     this.addCommand({ id: "new-ledger", name: label("Create ledger", "帳簿を作成"), callback: () => this.createDialog() });
+    this.addCommand({ id: "open-guide", name: t("guide.open"), callback: this.openGuide });
     this.addRibbonIcon("book-open", label("Open accounting ledger", "会計帳簿を開く"), () => {
       if (this.app.vault.getFiles().some(f => extensions.includes(f.extension.toLowerCase()))) this.pick();
       else this.createDialog();
@@ -85,6 +87,15 @@ export default class AccountingPlugin extends Plugin {
       }
     }));
     this.addSettingTab(new AccountingTab(this.app, this));
+  }
+  private guide?: GuideModal;
+  openGuide = () => {
+    if (this.guide) return;
+    this.guide = new GuideModal(this.app, () => { this.guide = undefined; });
+    this.guide.open();
+  };
+  onunload() {
+    this.guide?.close();
   }
   pick() { new LedgerPicker(this.app, file => { void this.open(file).catch(notifyError); }).open(); }
   async open(file: TFile) {
@@ -218,7 +229,7 @@ function LedgerWorkspace({ plugin, file, doc, save }: { plugin: AccountingPlugin
     saveLedger: save,
   };
   const api = {
-    storage: plugin.storage, openLedger: () => plugin.pick(),
+    storage: plugin.storage, openGuide: plugin.openGuide, openLedger: () => plugin.pick(),
     async createYear(year: number, ledger: LedgerData) {
       try { await plugin.open(await plugin.create(sibling(`${year}.beancount`), format(ledger, prefs.accountingSettings.decimalPlaces))); }
       catch (error) { notifyError(error); }

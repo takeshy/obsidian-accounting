@@ -1,5 +1,12 @@
 const translations: Record<string, Record<string, string>> = {
   en: {
+    "guide.button": "Guide",
+    "guide.open": "Open user guide",
+    "guide.title": "User guide",
+    "guide.contents": "Topics",
+    "guide.back": "Previous",
+    "guide.next": "Next",
+    "guide.zoom": "Enlarge screenshot",
     "settings.saved": "Settings saved.",
     "template.use": "Use template",
     "template.inputHint": "Enter /template amount and an optional narration.",
@@ -295,6 +302,13 @@ const translations: Record<string, Record<string, string>> = {
     "diagnostics.severity.info": "INFO",
   },
   ja: {
+    "guide.button": "使い方",
+    "guide.open": "使い方ガイドを開く",
+    "guide.title": "使い方ガイド",
+    "guide.contents": "目次",
+    "guide.back": "前へ",
+    "guide.next": "次へ",
+    "guide.zoom": "画面を拡大",
     "settings.saved": "設定を保存しました。",
     "template.use": "テンプレートで入力",
     "template.inputHint": "「/テンプレート名 金額 摘要」の形式で入力してください。",
