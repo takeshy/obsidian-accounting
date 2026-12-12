@@ -2,7 +2,7 @@
  * LedgerPanel - Sidebar component for transaction entry and account management.
  */
 
-import * as React from "react";
+import * as React from "preact/compat";
 import { Notice } from "obsidian";
 import { t, tFormat, tAccount } from "../i18n";
 import { useDisplayDate, useStore } from "../store";
@@ -297,7 +297,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <div key={i} className="accounting-posting-row">
             <select
               value={e.account}
-              onChange={(ev) => handleEntryChange(side, i, "account", ev.target.value)}
+              onChange={(ev) => handleEntryChange(side, i, "account", ev.currentTarget.value)}
             >
               <option value="">{t("account")}</option>
               {accounts.map((a) => (
@@ -308,13 +308,13 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
               type="number"
               step="any"
               value={e.amountInput ?? e.amount ?? ""}
-              onChange={(ev) => handleEntryChange(side, i, "amount", ev.target.value)}
+              onChange={(ev) => handleEntryChange(side, i, "amount", ev.currentTarget.value)}
               placeholder={t("amount")}
             />
             {isTaxRelevantAccount(e.account) && (
               <select
                 value={e.taxCategory || ""}
-                onChange={(ev) => handleEntryChange(side, i, "taxCategory", ev.target.value)}
+                onChange={(ev) => handleEntryChange(side, i, "taxCategory", ev.currentTarget.value)}
               >
                 <option value="">{t("tax.none")}</option>
                 <option value="taxable_10">{t("tax.taxable_10")}</option>
@@ -555,7 +555,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     templateInputRef.current?.focus();
   }
 
-  function handleTemplateKeyDown(e: React.KeyboardEvent) {
+  function handleTemplateKeyDown(e: KeyboardEvent) {
     if (showAc) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -644,7 +644,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         <h3>{editingId ? t("txn.edit") : t("txn.new")}</h3>
         <div className="accounting-form">
           <label>{t("date")}</label>
-          <input type="date" value={txnDate} onChange={(e) => setTxnDate(e.target.value)} />
+          <input type="date" value={txnDate} onChange={(e) => setTxnDate(e.currentTarget.value)} />
 
           <label>{t("txn.payee")}</label>
           <AutocompleteInput
@@ -663,14 +663,14 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           />
 
           <label>{t("txn.markers")}</label>
-          <input type="text" value={txnMarkers} onChange={e => setTxnMarkers(e.target.value)}
+          <input type="text" value={txnMarkers} onChange={e => setTxnMarkers(e.currentTarget.value)}
             placeholder="#travel ^trip-2026" />
 
           <label>{t("txn.note")}</label>
           <input
             type="text"
             value={txnNote}
-            onChange={(e) => setTxnNote(e.target.value)}
+            onChange={(e) => setTxnNote(e.currentTarget.value)}
             placeholder={t("txn.note")}
           />
 
@@ -678,7 +678,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <input
             type="text"
             value={txnDocument}
-            onChange={(e) => setTxnDocument(e.target.value)}
+            onChange={(e) => setTxnDocument(e.currentTarget.value)}
             placeholder={t("txn.documentPlaceholder")}
           />
 
@@ -686,7 +686,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
             <input
               type="checkbox"
               checked={txnFlag === "!"}
-              onChange={(e) => setTxnFlag(e.target.checked ? "!" : "*")}
+              onChange={(e) => setTxnFlag(e.currentTarget.checked ? "!" : "*")}
             />
             {" "}{t("txn.flag.incomplete")}
           </label>
@@ -695,7 +695,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
             <input
               type="checkbox"
               checked={showAllAccounts}
-              onChange={(e) => setShowAllAccounts(e.target.checked)}
+              onChange={(e) => setShowAllAccounts(e.currentTarget.checked)}
             />
             {" "}{t("txn.showAllAccounts")}
           </label>
@@ -730,7 +730,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         <h3>{t("accounts.open")}</h3>
         <div className="accounting-form">
           <label>{t("accounts.type")}</label>
-          <select value={accType} onChange={(e) => setAccType(e.target.value as AccountType)}>
+          <select value={accType} onChange={(e) => setAccType(e.currentTarget.value as AccountType)}>
             {ACCOUNT_TYPES.map((at) => (
               <option key={at} value={at}>{t(`account.${at.toLowerCase()}`)}</option>
             ))}
@@ -740,12 +740,12 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <input
             type="text"
             value={accName}
-            onChange={(e) => setAccName(e.target.value)}
+            onChange={(e) => setAccName(e.currentTarget.value)}
             placeholder={t("accounts.nameExample")}
           />
 
           <label>{t("date")}</label>
-          <input type="date" value={accDate} onChange={(e) => setAccDate(e.target.value)} />
+          <input type="date" value={accDate} onChange={(e) => setAccDate(e.currentTarget.value)} />
         </div>
 
         <div className="accounting-form-actions">
@@ -766,10 +766,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         <h3>{editingBalance === null ? t("balance.new") : t("balance.edit")}</h3>
         <div className="accounting-form">
           <label>{t("date")}</label>
-          <input type="date" value={balanceDate} onChange={(e) => setBalanceDate(e.target.value)} />
+          <input type="date" value={balanceDate} onChange={(e) => setBalanceDate(e.currentTarget.value)} />
 
           <label>{t("account")}</label>
-          <select value={balanceAccount} onChange={(e) => setBalanceAccount(e.target.value)}>
+          <select value={balanceAccount} onChange={(e) => setBalanceAccount(e.currentTarget.value)}>
             <option value="">{t("account")}</option>
             {ledger.accounts.map((a) => (
               <option key={a.name} value={a.name}>{tAccount(a.name)}</option>
@@ -780,7 +780,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <input
             type="number"
             value={balanceAmount}
-            onChange={(e) => setBalanceAmount(e.target.value)}
+            onChange={(e) => setBalanceAmount(e.currentTarget.value)}
             placeholder={t("amount")}
             step="any"
           />
@@ -789,7 +789,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <input
             type="text"
             value={balanceCurrency}
-            onChange={(e) => setBalanceCurrency(e.target.value.toUpperCase())}
+            onChange={(e) => setBalanceCurrency(e.currentTarget.value.toUpperCase())}
             placeholder={settings.defaultCurrency}
           />
         </div>
@@ -860,7 +860,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <input
             type="text"
             value={tplName}
-            onChange={(e) => setTplName(e.target.value)}
+            onChange={(e) => setTplName(e.currentTarget.value)}
             placeholder="売上入金"
           />
 
@@ -868,7 +868,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <input
             type="text"
             value={tplDescription}
-            onChange={(e) => setTplDescription(e.target.value)}
+            onChange={(e) => setTplDescription(e.currentTarget.value)}
             placeholder={t("template.description")}
           />
 
@@ -876,7 +876,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <input
             type="text"
             value={tplPayee}
-            onChange={(e) => setTplPayee(e.target.value)}
+            onChange={(e) => setTplPayee(e.currentTarget.value)}
             placeholder={t("template.payee")}
           />
 
@@ -884,7 +884,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <input
             type="text"
             value={tplNarration}
-            onChange={(e) => setTplNarration(e.target.value)}
+            onChange={(e) => setTplNarration(e.currentTarget.value)}
             placeholder={t("template.narration")}
           />
 
@@ -893,7 +893,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
             <div key={i} className="accounting-posting-row">
               <select
                 value={p.account}
-                onChange={(e) => handleTplPostingChange(i, "account", e.target.value)}
+                onChange={(e) => handleTplPostingChange(i, "account", e.currentTarget.value)}
               >
                 <option value="">{t("account")}</option>
                 {accounts.map((a) => (
@@ -903,14 +903,14 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
               <input
                 type="number"
                 value={p.multiplier === null ? "" : p.multiplier}
-                onChange={(e) => handleTplPostingChange(i, "multiplier", e.target.value)}
+                onChange={(e) => handleTplPostingChange(i, "multiplier", e.currentTarget.value)}
                 placeholder={t("template.auto")}
                 title={t("template.multiplier")}
                 step="any"
               />
               <select
                 value={p.taxCategory || ""}
-                onChange={(e) => handleTplPostingChange(i, "taxCategory", e.target.value)}
+                onChange={(e) => handleTplPostingChange(i, "taxCategory", e.currentTarget.value)}
               >
                 <option value="">{t("tax.none")}</option>
                 {TAX_CATEGORIES.map((tc) => (
@@ -1036,7 +1036,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
                 <textarea
                   ref={templateInputRef}
                   value={templateInput}
-                  onChange={(e) => handleTemplateInputChange(e.target.value)}
+                  onChange={(e) => handleTemplateInputChange(e.currentTarget.value)}
                   onKeyDown={handleTemplateKeyDown}
                   placeholder="/…"
                   autoFocus

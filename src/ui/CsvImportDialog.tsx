@@ -5,7 +5,8 @@ import { Notice } from "obsidian";
  * CsvImportDialog - Modal dialog for importing bank CSV files.
  */
 
-import * as React from "react";
+import * as React from "preact/compat";
+import type { TargetedEvent } from "preact";
 import { t, tFormat, tAccount } from "../i18n";
 import { LedgerData, AccountingSettings } from "../types";
 import {
@@ -52,8 +53,8 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
 
   const preset = BANK_PRESETS.find((p) => p.id === presetId) || BANK_PRESETS[0];
 
-  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  function handleFileSelect(e: TargetedEvent<HTMLInputElement>) {
+    const file = e.currentTarget.files?.[0];
     if (!file) return;
     setError("");
     setFileBuffer(null);
@@ -142,14 +143,14 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
               <input type="file" accept=".csv,.tsv,.txt" onChange={handleFileSelect} />
 
               <label>{t("import.bankAccount")}</label>
-              <select value={bankAccount} onChange={(e) => setBankAccount(e.target.value)}>
+              <select value={bankAccount} onChange={(e) => setBankAccount(e.currentTarget.value)}>
                 {bankAccounts.map((a) => (
                   <option key={a.name} value={a.name}>{tAccount(a.name)}</option>
                 ))}
               </select>
 
               <label>{t("import.format")}</label>
-              <select value={presetId} onChange={(e) => setPresetId(e.target.value)}>
+              <select value={presetId} onChange={(e) => setPresetId(e.currentTarget.value)}>
                 {BANK_PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>{t(p.nameKey)}</option>
                 ))}
@@ -200,7 +201,7 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
                         <td>
                           <select
                             value={row.counterpartAccount}
-                            onChange={(e) => handleCounterpartChange(i, e.target.value)}
+                            onChange={(e) => handleCounterpartChange(i, e.currentTarget.value)}
                           >
                             <option value="">{t("import.chooseCounterpart")}</option>
                             {ledger.accounts.filter(a => a.name !== bankAccount).map((a) => (

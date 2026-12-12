@@ -1,6 +1,6 @@
 {
   "name": "obsidian-accounting",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Manage plain-text Beancount ledgers, record transactions and view financial reports in your vault.",
   "main": "main.js",
   "scripts": {
@@ -19,8 +19,6 @@
   "devDependencies": {
     "@types/big.js": "^7.0.0",
     "@types/node": "^20.19.43",
-    "@types/react": "^19.2.2",
-    "@types/react-dom": "^19.2.2",
     "esbuild": "^0.28.1",
     "eslint": "9.39.5",
     "eslint-plugin-obsidianmd": "0.4.2",
@@ -30,7 +28,6 @@
   },
   "dependencies": {
     "big.js": "^7.0.1",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    "preact": "^10.29.8"
   }
 }

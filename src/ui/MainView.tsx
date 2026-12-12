@@ -2,7 +2,7 @@
  * MainView - Main content area for ledger display and reports.
  */
 
-import * as React from "react";
+import * as React from "preact/compat";
 import { t, tAccount, getLanguage } from "../i18n";
 import { useDisplayDate, useStore } from "../store";
 import { ReportType, LedgerData, AccountBalance } from "../types";
@@ -73,7 +73,7 @@ export function MainView() {
           className="accounting-report-picker"
           aria-label={t("report.select")}
           value={activeReport}
-          onChange={e => setState({ activeReport: e.target.value as ReportType })}
+          onChange={e => setState({ activeReport: e.currentTarget.value as ReportType })}
         >
           {tabs.map(tab => <option key={tab.key} value={tab.key}>{tab.label}</option>)}
         </select>
@@ -101,7 +101,7 @@ export function MainView() {
           <label className="accounting-search">
             <Icon name="search" />
             <input type="search" value={filterQuery} aria-label={t("search")}
-              onChange={(e) => setState({ filterQuery: e.target.value })} placeholder={t("search")} />
+              onChange={(e) => setState({ filterQuery: e.currentTarget.value })} placeholder={t("search")} />
           </label>
           {filterAccount && (
             <button className="accounting-btn" onClick={() => setState({ filterAccount: "" })}>
@@ -184,7 +184,7 @@ function DateFilter({ label, value, fallback, onChange }: {
       <input type="date" aria-label={label} value={editing ? value : value || fallback}
         onChange={event => {
           setEditing(true);
-          onChange(event.target.value);
+          onChange(event.currentTarget.value);
         }}
         onBlur={() => setEditing(false)} />
     </label>
@@ -547,7 +547,7 @@ function GeneralLedgerView({
       <div className="accounting-ledger-selector">
         <select
           value={selectedAccount}
-          onChange={(e) => setSelectedAccount(e.target.value)}
+          onChange={(e) => setSelectedAccount(e.currentTarget.value)}
           className="accounting-ledger-select"
         >
           <option value="">{t("ledger.selectAccount")}</option>
@@ -686,7 +686,7 @@ function SubsidiaryLedgerView({
       <div className="accounting-ledger-selector">
         <select
           value={selectedPayee}
-          onChange={(e) => setSelectedPayee(e.target.value)}
+          onChange={(e) => setSelectedPayee(e.currentTarget.value)}
           className="accounting-ledger-select"
         >
           <option value="">{t("ledger.selectPayee")}</option>

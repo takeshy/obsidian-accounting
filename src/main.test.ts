@@ -11,7 +11,7 @@ const host = vi.hoisted(() => ({
   vault: { read: vi.fn(), process: vi.fn(), on: vi.fn(), create: vi.fn(), getAbstractFileByPath: vi.fn() },
 }));
 
-vi.mock("react-dom/client", () => ({
+vi.mock("preact/compat/client", () => ({
   createRoot: () => ({ render: host.render, unmount: vi.fn() }),
 }));
 vi.mock("obsidian", () => ({

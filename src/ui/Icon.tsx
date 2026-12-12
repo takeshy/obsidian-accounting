@@ -1,4 +1,4 @@
-import * as React from "react";
+import * as React from "preact/compat";
 
 const paths = {
   help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4.5 2.6Q12 12.4 12 14m0 3h.01",

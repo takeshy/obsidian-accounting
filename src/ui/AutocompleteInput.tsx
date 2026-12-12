@@ -2,7 +2,7 @@
  * AutocompleteInput - Input with dropdown suggestions.
  */
 
-import * as React from "react";
+import * as React from "preact/compat";
 
 interface AutocompleteInputProps {
   value: string;
@@ -33,7 +33,7 @@ export function AutocompleteInput(props: AutocompleteInputProps) {
     inputRef.current?.focus();
   }
 
-  function handleKeyDown(e: React.KeyboardEvent) {
+  function handleKeyDown(e: KeyboardEvent) {
     if (!showSuggestions || filtered.length === 0) return;
 
     if (e.key === "ArrowDown") {
@@ -63,7 +63,7 @@ export function AutocompleteInput(props: AutocompleteInputProps) {
         type="text"
         value={value}
         onChange={(e) => {
-          onChange(e.target.value);
+          onChange(e.currentTarget.value);
           setShowSuggestions(true);
         }}
         onFocus={() => setShowSuggestions(true)}

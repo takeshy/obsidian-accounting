@@ -2,7 +2,7 @@
  * DiagnosticsBadge - Badge showing error/warning counts.
  */
 
-import * as React from "react";
+import * as React from "preact/compat";
 import { tFormat } from "../i18n";
 import { LedgerData } from "../types";
 import { getDiagnosticCounts, getDiagnostics, formatDiagnostic } from "../core/diagnostics";

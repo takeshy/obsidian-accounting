@@ -4,7 +4,7 @@ import { Notice } from "obsidian";
  * RenameDialog - Dialog for renaming accounts, tags, links, currencies.
  */
 
-import * as React from "react";
+import * as React from "preact/compat";
 import { t, tFormat } from "../i18n";
 import { LedgerData } from "../types";
 import { rename, isValidNewName, RenameTarget } from "../core/rename";
@@ -62,7 +62,7 @@ export function RenameDialog(props: RenameDialogProps) {
               type="text"
               value={newName}
               onChange={(e) => {
-                setNewName(e.target.value);
+                setNewName(e.currentTarget.value);
                 setError("");
               }}
               autoFocus

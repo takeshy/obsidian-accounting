@@ -1,12 +1,12 @@
-import * as React from "react";
-import { createRoot, Root } from "react-dom/client";
+import * as React from "preact/compat";
+import { createRoot } from "preact/compat/client";
 import { App, Modal } from "obsidian";
 import { getLanguage, t } from "../i18n";
 import { Icon } from "../ui/Icon";
 import { Chapter, chapters } from "./chapters";
 
 export class GuideModal extends Modal {
-  private root?: Root;
+  private root?: ReturnType<typeof createRoot>;
   private preview?: Modal;
 
   constructor(app: App, private readonly onDismiss: () => void) {
@@ -59,7 +59,7 @@ function Guide({ zoom, close }: { zoom: (chapter: Chapter) => void; close: () =>
           </button>
         ))}
       </nav>
-      <select aria-label={t("guide.contents")} value={index} onChange={e => select(Number(e.target.value))}>
+      <select aria-label={t("guide.contents")} value={index} onChange={e => select(Number(e.currentTarget.value))}>
         {topics.map(({ topic }, i) => <option key={topic} value={i}>{i + 1}. {topic}</option>)}
       </select>
       <article key={index}>

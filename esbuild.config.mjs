@@ -1,7 +1,7 @@
 import esbuild from "esbuild";
 import { readFileSync } from "node:fs";
 
-const licenses = ["big.js/LICENCE.md", "react/LICENSE", "react-dom/LICENSE", "scheduler/LICENSE"]
+const licenses = ["big.js/LICENCE.md", "preact/LICENSE"]
   .map(path => path + "\n" + readFileSync(new URL("./node_modules/" + path, import.meta.url), "utf8").trim())
   .join("\n\n");
 
@@ -25,4 +25,9 @@ if (process.argv.includes("--watch")) {
   await context.watch();
 } else {
   await esbuild.build(options);
+  // Check the shipped bundle, including dependency code that is absent from src/.
+  const bundle = readFileSync(options.outfile, "utf8");
+  if (/\bcreateElement\s*\(\s*["'`]script["'`]|<script\b/i.test(bundle)) {
+    throw new Error("The plugin bundle contains runtime script element creation.");
+  }
 }

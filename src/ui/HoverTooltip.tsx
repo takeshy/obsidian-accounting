@@ -3,7 +3,7 @@
  */
 
 import { localDate } from "../format";
-import * as React from "react";
+import * as React from "preact/compat";
 import { LedgerData } from "../types";
 import { getAccountHoverInfo, getCurrencyHoverInfo, formatAccountHover, formatCurrencyHover } from "../core/hover";
 

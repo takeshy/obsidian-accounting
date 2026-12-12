@@ -1,5 +1,5 @@
-import * as React from "react";
-import { createRoot, Root } from "react-dom/client";
+import * as React from "preact/compat";
+import { createRoot } from "preact/compat/client";
 import {
   App, FileView, FuzzySuggestModal, getLanguage, Modal, normalizePath,
   Notice, Plugin, PluginSettingTab, Setting, type SettingDefinitionItem, TFile, TFolder, WorkspaceLeaf,
@@ -159,7 +159,7 @@ function validatePath(input: string) {
 }
 
 class LedgerView extends FileView {
-  private root?: Root;
+  private root?: ReturnType<typeof createRoot>;
   private session?: { file: TFile; doc: Document; pending?: string };
   private revision = 0;
   private readRequest = 0;
@@ -260,7 +260,7 @@ function LedgerWorkspace({ plugin, file, doc, save }: { plugin: AccountingPlugin
 }
 
 class AccountingTab extends PluginSettingTab {
-  private root?: Root;
+  private root?: ReturnType<typeof createRoot>;
   constructor(app: App, private plugin: AccountingPlugin) { super(app, plugin); }
   getSettingDefinitions(): SettingDefinitionItem[] {
     return [{

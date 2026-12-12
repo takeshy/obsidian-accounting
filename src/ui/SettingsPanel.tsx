@@ -2,7 +2,7 @@
  * SettingsPanel - Plugin settings for accounting configuration.
  */
 
-import * as React from "react";
+import * as React from "preact/compat";
 import { Notice } from "obsidian";
 import { Icon } from "./Icon";
 import { notifyError } from "./notice";
@@ -64,7 +64,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
           type="text"
           value={settings.defaultCurrency}
           onChange={(e) => {
-            const v = e.target.value.toUpperCase();
+            const v = e.currentTarget.value.toUpperCase();
             setLocalSettings((prev) => ({ ...prev, defaultCurrency: v }));
           }}
           placeholder="JPY"
@@ -75,7 +75,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
         <select
           value={settings.dateFormat}
           onChange={(e) => {
-            const v = e.target.value as AccountingSettings["dateFormat"];
+            const v = e.currentTarget.value as AccountingSettings["dateFormat"];
             setLocalSettings((prev) => ({ ...prev, dateFormat: v }));
           }}
         >
@@ -88,7 +88,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
         <select
           value={settings.decimalPlaces}
           onChange={(e) => {
-            const v = Number(e.target.value);
+            const v = Number(e.currentTarget.value);
             setLocalSettings((prev) => ({ ...prev, decimalPlaces: v }));
           }}
         >
@@ -101,7 +101,8 @@ export function SettingsPanel(props: SettingsPanelProps) {
           type="text"
           value={settings.directory}
           onChange={(e) => {
-            setLocalSettings((prev) => ({ ...prev, directory: e.target.value }));
+            const directory = e.currentTarget.value;
+            setLocalSettings((prev) => ({ ...prev, directory }));
           }}
           placeholder="accounting"
         />
@@ -110,7 +111,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
         <select
           value={settings.fiscalYearStartMonth}
           onChange={(e) => {
-            const v = Number(e.target.value);
+            const v = Number(e.currentTarget.value);
             setLocalSettings((prev) => ({ ...prev, fiscalYearStartMonth: v }));
           }}
         >

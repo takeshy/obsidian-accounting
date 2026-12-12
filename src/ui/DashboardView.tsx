@@ -1,4 +1,4 @@
-import * as React from "react";
+import * as React from "preact/compat";
 import { getLanguage, t, tAccount, tFormat } from "../i18n";
 import { formatNum, currencyLabel } from "../format";
 import { LedgerData } from "../types";
@@ -92,8 +92,15 @@ function AreaGradient({ id }: { id: string }) {
   );
 }
 
+// SVG fragment IDs are document-wide, including other open ledger views.
+let nextGradientId = 0;
+function useGradientId() {
+  const [id] = React.useState(() => `accounting-gradient-${++nextGradientId}`);
+  return id;
+}
+
 function Sparkline({ values }: { values: number[] }) {
-  const id = React.useId();
+  const id = useGradientId();
   const min = Math.min(...values);
   const range = Math.max(...values) - min;
   const path = values.map((value, i) =>
@@ -116,7 +123,7 @@ function MonthlyChart({ months, series, money }: {
   money: (value: number) => string;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
-  const gradient = React.useId();
+  const gradient = useGradientId();
   const [width, setWidth] = React.useState(500);
   const [active, setActive] = React.useState<number | null>(null);
   React.useLayoutEffect(() => {
