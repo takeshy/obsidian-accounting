@@ -1,6 +1,6 @@
 # Accounting
 
-Obsidian の Vault に、複式簿記の帳簿を **Beancount 形式のプレーンテキスト** で保存します。フォームで仕訳を入力すると、同じ画面で月ごとの収支や純資産の推移を確認できます。外部サービスへの登録は不要で、帳簿の作成から年度繰越までオフラインで使えます。
+Obsidian の Vault に、複式簿記の帳簿を **Beancount 形式のプレーンテキスト** で保存します。フォームで仕訳を入力すると、同じ画面で月ごとの収支や純資産の推移を確認できます。通常の記帳や集計はオフラインで使えます。[LLM Hub と連携](#ai-入力と領収書)すると、文章や領収書から仕訳案を作れます。
 
 [English](README.md) · [インストール](#インストール) · [最初の仕訳](#最初の仕訳) · [使い方ガイド](#使い方ガイド)
 
@@ -32,9 +32,9 @@ Obsidian の Vault に、複式簿記の帳簿を **Beancount 形式のプレー
 
 ## インストール
 
-**Obsidian Desktop 1.8.7 以降** に対応しています。モバイル版には対応していません。
+**Obsidian 1.8.7 以降** が必要です。デスクトップ版とモバイル版で有効にできます。狭い画面とタッチ操作はデスクトップのエミュレーションで検証し、iOS・Android の実機では未検証です。
 
-1. [GitHub Releases](https://github.com/takeshy/obsidian-accounting/releases) で、同じバージョンの `main.js`、`manifest.json`、`styles.css` をダウンロードします。**初回リリース前** は、[Build の実行履歴](https://github.com/takeshy/obsidian-accounting/actions/workflows/build.yml) で `main` ブランチの直近の成功ビルドを開き、成果物 `accounting` をダウンロードして展開します。
+1. [GitHub Releases](https://github.com/takeshy/obsidian-accounting/releases) で、同じバージョンの `main.js`、`manifest.json`、`styles.css` をダウンロードします。開発版を使う場合は、[Build の実行履歴](https://github.com/takeshy/obsidian-accounting/actions/workflows/build.yml) で `main` ブランチの直近の成功ビルドを開き、成果物 `accounting` をダウンロードして展開します。
 2. Vault 内に `.obsidian/plugins/accounting/` フォルダを作り、3ファイルを直接置きます。ガイドの画像は `main.js` に含まれています。
 3. Obsidian を再読み込みし、**設定 → コミュニティプラグイン** で **Accounting** を有効にします。
 
@@ -63,23 +63,32 @@ Obsidian の Vault に、複式簿記の帳簿を **Beancount 形式のプレー
   Assets:Cash  -1,200 JPY
 ```
 
+## AI 入力と領収書
+
+1. 同じ Vault に [LLM Hub](https://github.com/takeshy/obsidian-llm-hub) をインストールして有効にし、API モデルを設定して接続を確認します。デスクトップではローカルモデルも選べます。CLI モデルは対象外です。Accounting 側に API キーを入力する必要はありません。
+2. **帳簿管理 → AIで入力・領収書の読み取り** を開いてモデルを選び、取引を1件入力します。領収書は JPEG・PNG・WebP・PDF のいずれか1点（10 MB まで）を添付できます。添付形式に対応するモデルを使い、必要に応じて支払方法を文章で補います。
+3. **送信して仕訳案を作成** を押し、日付・科目・金額・税区分を確認、修正します。**保存** を押すまで帳簿には反映されません。
+
+[AI 入力の画面例](src/guide/ja/ai.png)
+
 ## 使い方ガイド
 
 コマンドパレットの **Accounting: 使い方ガイドを開く** から、帳簿を作る前でも読めます。帳簿の上部や **設定 → Accounting** の **使い方** からも開けます。
 
-初期設定から年度繰越まで全11項目を、クリックで拡大できる画面キャプチャ付きで解説しています。Obsidian の表示言語に合わせて日本語または英語で表示され、オフラインでも読めます。[ガイドの表示例を見る](docs/guide-ja.png)
+初期設定から年度繰越まで全12項目を、クリックで拡大できる画面キャプチャ付きで解説しています。Obsidian の表示言語に合わせて日本語または英語で表示され、オフラインでも読めます。[ガイドの表示例を見る](docs/guide-ja.png)
 
 ## データの保存とプライバシー
 
 - 帳簿の既定の保存先は `accounting/<年度>.beancount` です。保存先は作成時に変更できます。設定と仕訳テンプレートは Vault 内のプラグイン設定に保存します。
-- プラグインは帳簿や銀行明細を外部に送信しません。CSV は Vault 外のファイルも選べます。取り込み時は、選んだファイルだけを端末内で処理します。
+- CSV は Vault 外のファイルも選べます。取り込み時は、選んだファイルだけを端末内で処理します。
+- **送信して仕訳案を作成** を押すと、入力文、選択した添付ファイル、勘定科目名、日付、通貨が LLM Hub 経由で選択したモデルに送信されます。過去の仕訳や Vault 内の他のファイルは送信しません。モデルによっては利用料金が発生します。
 
 ## Beancount との互換性と制限
 
 - 既存の帳簿は Vault に置き、**Accounting: 帳簿を開く** で選びます。`.beancount`、`.bean`、`.ledger` のいずれも、中身は Beancount 形式を想定しています。複数の帳簿を別々のタブで開けます。
 - 年度を指定して新規作成するときは、開始年の4桁をファイル名にします。4月始まりの `2025.beancount` では、初期科目の開設日は2025年4月1日、年度末は2026年3月31日です。
 - 帳票は開いているファイル内で読み取れた仕訳を集計します。`include` 行は保持しますが、参照先は集計に含みません。保存時は編集対象外のテキストを保持します。フォームで再現できない構文を含む仕訳はテキストエディタで編集してください。
-- AI 入力、領収書の読み取り、Google Sheets 出力は [KiokuFlow 版](https://github.com/takeshy/hub-accounting) の機能です。
+- Google Sheets 出力は [KiokuFlow 版](https://github.com/takeshy/hub-accounting) の機能です。
 
 ## ライセンス
 

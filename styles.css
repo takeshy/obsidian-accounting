@@ -820,3 +820,59 @@
   .accounting-guide-split { grid-template-columns: minmax(0, 1fr); }
   .accounting-guide footer button { min-width: 0; }
 }
+
+.accounting-panel .accounting-ai-entry {
+  grid-column: 1 / -1;
+  color: var(--ac-accent);
+  border-color: color-mix(in srgb, var(--ac-accent) 30%, var(--ac-border));
+}
+.accounting-ai { display: grid; gap: 14px; font-size: var(--font-ui-medium); }
+.accounting-ai label { display: grid; gap: 7px; font-weight: 500; }
+.accounting-ai select, .accounting-ai textarea {
+  min-width: 0;
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  padding: 8px 12px;
+  font: inherit;
+}
+.accounting-ai select { padding-inline-end: 32px; }
+.accounting-ai textarea { resize: vertical; }
+.accounting-ai-file, .accounting-ai-actions { display: flex; align-items: center; gap: 10px; }
+.accounting-ai-file span { overflow-wrap: anywhere; }
+.accounting-ai small, .accounting-ai p {
+  color: var(--text-muted);
+  line-height: 1.6;
+  font-size: var(--font-ui-small);
+}
+.accounting-ai small { margin-top: -7px; }
+.accounting-ai p { padding: 10px 14px; border-radius: 8px; background: var(--background-secondary); margin: 0; }
+.accounting-ai [role="alert"] { color: var(--text-error); overflow-wrap: anywhere; }
+.accounting-ai-actions { justify-content: end; flex-wrap: wrap; }
+.accounting-ai button { min-height: 36px; height: auto; white-space: normal; }
+
+@media (pointer: coarse) {
+  .accounting-workspace :is(.accounting-pane-switch button, .accounting-btn, .accounting-link,
+    .accounting-icon-btn, .accounting-tools button, .accounting-report-picker, .accounting-autocomplete-item),
+  .accounting-guide footer button, .accounting-guide > select, .accounting-ai button {
+    min-height: 44px;
+  }
+  .accounting-workspace .accounting-icon-btn { min-width: 40px; }
+  .accounting-workspace .accounting-form :is(input:not([type="checkbox"]), select),
+  .accounting-ai :is(select, textarea), .accounting-dialog textarea,
+  .accounting-settings .accounting-form :is(input, select) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .accounting-dialog-overlay { padding: 6px; }
+  .accounting-dialog-header, .accounting-dialog-body, .accounting-dialog-footer { padding: 8px 12px; }
+  .accounting-dialog-footer { flex-wrap: wrap; }
+  .accounting-dialog-body { overscroll-behavior: contain; }
+}
+@media (max-width: 520px) {
+  .modal.accounting-ai-modal { width: 96vw; max-width: 96vw; }
+  .accounting-ai-modal .modal-header { padding-inline-end: 30px; }
+  .accounting-ai-modal .modal-title { font-size: 17px; line-height: 1.4; }
+  .accounting-ai-actions button { padding-inline: 10px; }
+  .accounting-ai p { padding: 8px 10px; }
+}

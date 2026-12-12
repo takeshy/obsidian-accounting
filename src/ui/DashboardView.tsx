@@ -155,6 +155,10 @@ function MonthlyChart({ months, series, money }: {
   const gap = Math.min(4, slot * 0.09);
   const labelStep = Math.max(1, Math.ceil((months.length > 12 ? 54 : 36) / slot));
   const path = line ? series[0].map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join("") : "";
+  function selectMonth(clientX: number, chart: SVGSVGElement) {
+    const pos = clientX - chart.getBoundingClientRect().left;
+    setActive(Math.min(months.length - 1, Math.max(0, Math.round((pos - x(0)) / slot))));
+  }
   const selected = active !== null && active < months.length ? active : null;
   const description = selected === null ? "" : [
     months[selected], ...series.map((s, i) => `${labels[i]} ${money(s[selected])}`),
@@ -167,10 +171,10 @@ function MonthlyChart({ months, series, money }: {
         aria-valuemin={1} aria-valuemax={months.length} aria-valuenow={(selected ?? 0) + 1}
         aria-valuetext={description || months[0]}
         onPointerMove={event => {
-          const pos = event.clientX - event.currentTarget.getBoundingClientRect().left;
-          setActive(Math.min(months.length - 1, Math.max(0, Math.round((pos - x(0)) / slot))));
+          if (event.pointerType !== "touch") selectMonth(event.clientX, event.currentTarget);
         }}
-        onPointerLeave={() => setActive(null)}
+        onPointerLeave={event => { if (event.pointerType !== "touch") setActive(null); }}
+        onClick={event => selectMonth(event.clientX, event.currentTarget)}
         onFocus={() => setActive(selected ?? 0)} onBlur={() => setActive(null)}
         onKeyDown={event => {
           if (event.key === "ArrowLeft") setActive(Math.max(0, (selected ?? 0) - 1));

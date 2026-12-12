@@ -16,7 +16,7 @@ vi.mock("preact/compat/client", () => ({
 }));
 vi.mock("obsidian", () => ({
   Plugin: class {
-    app = { vault: host.vault, workspace: { on: vi.fn() } };
+    app = { vault: host.vault, workspace: { on: vi.fn(), trigger: vi.fn() } };
     registerView = host.registerView;
     loadData = async () => ({});
     registerExtensions() {}

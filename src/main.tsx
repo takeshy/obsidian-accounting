@@ -4,6 +4,7 @@ import {
   App, FileView, FuzzySuggestModal, getLanguage, Modal, normalizePath,
   Notice, Plugin, PluginSettingTab, Setting, type SettingDefinitionItem, TFile, TFolder, WorkspaceLeaf,
 } from "obsidian";
+import { LlmHubConnection } from "./ai/llmHub";
 import { readLedger, writeLedger } from "./core/document";
 import { createFiscalLedger, getFiscalYear, getFiscalYearFileName } from "./core/fiscal";
 import { localDate } from "./format";
@@ -40,6 +41,7 @@ class LedgerPicker extends FuzzySuggestModal<TFile> {
 }
 
 export default class AccountingPlugin extends Plugin {
+  readonly ai = new LlmHubConnection();
   private preferences!: Preferences;
   private writes: Promise<void> = Promise.resolve();
   private listeners = new Set<() => void>();
@@ -69,6 +71,7 @@ export default class AccountingPlugin extends Plugin {
       accountingSettings: { ...DEFAULT_SETTINGS, ...data?.accountingSettings },
       journalTemplates: data?.journalTemplates ?? getDefaultTemplates(),
     };
+    this.ai.connect(this);
     this.registerView(VIEW, leaf => new LedgerView(leaf, this));
     for (const ext of extensions) {
       try { this.registerExtensions([ext], VIEW); }
@@ -213,6 +216,7 @@ class LedgerView extends FileView {
 
 function LedgerWorkspace({ plugin, file, doc, save }: { plugin: AccountingPlugin; file: TFile; doc: Document; save: (next: LedgerData) => Promise<boolean> }) {
   const prefs = React.useSyncExternalStore(plugin.subscribe, plugin.snapshot);
+  const llmHub = React.useSyncExternalStore(plugin.ai.subscribe, plugin.ai.snapshot);
   const [pane, setPane] = React.useState<"entry" | "reports">("reports");
   const [ui, setUI] = React.useState<Partial<StoreState>>({});
   const parent = file.parent?.isRoot() ? "" : (file.parent?.path ?? "");
@@ -229,7 +233,7 @@ function LedgerWorkspace({ plugin, file, doc, save }: { plugin: AccountingPlugin
     saveLedger: save,
   };
   const api = {
-    storage: plugin.storage, openGuide: plugin.openGuide, openLedger: () => plugin.pick(),
+    app: plugin.app, llmHub, storage: plugin.storage, openGuide: plugin.openGuide, openLedger: () => plugin.pick(),
     async createYear(year: number, ledger: LedgerData) {
       try { await plugin.open(await plugin.create(sibling(`${year}.beancount`), format(ledger, prefs.accountingSettings.decimalPlaces))); }
       catch (error) { notifyError(error); }

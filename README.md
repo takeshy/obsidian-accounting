@@ -1,6 +1,6 @@
 # Accounting
 
-Keep double-entry books in your Obsidian vault as **plain-text Beancount files**. Record a transaction in a form and see how it changes your income, expenses and net worth on the same screen. Everything from data entry to year-end closing works offline, with no external service or account required.
+Keep double-entry books in your Obsidian vault as **plain-text Beancount files**. Record a transaction in a form and see how it changes your income, expenses and net worth on the same screen. Manual bookkeeping and reports work offline. Optionally, use [LLM Hub](#ai-entry-and-receipts) to draft entries from text or receipts.
 
 [日本語](README_ja.md) · [Install](#install) · [Quick start](#quick-start) · [Built-in guide](#built-in-guide)
 
@@ -32,9 +32,9 @@ Keep double-entry books in your Obsidian vault as **plain-text Beancount files**
 
 ## Install
 
-Requires **Obsidian Desktop 1.8.7 or later**. Mobile devices are unsupported.
+Requires **Obsidian 1.8.7 or later**. The plugin is enabled for desktop and mobile. Small screens and touch input have been tested in desktop emulation. Native iOS and Android testing is still pending.
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the same version on [GitHub Releases](https://github.com/takeshy/obsidian-accounting/releases). **Before the first release**, open the latest successful [Build run](https://github.com/takeshy/obsidian-accounting/actions/workflows/build.yml) on `main`, then download and extract the `accounting` artifact.
+1. Download `main.js`, `manifest.json` and `styles.css` from the same version on [GitHub Releases](https://github.com/takeshy/obsidian-accounting/releases). For a development build, open the latest successful [Build run](https://github.com/takeshy/obsidian-accounting/actions/workflows/build.yml) on `main`, then download and extract the `accounting` artifact.
 2. Create `.obsidian/plugins/accounting/` inside your vault and place the three files directly in it. The guide images are bundled in `main.js`.
 3. Reload Obsidian and enable **Accounting** under **Settings → Community plugins**.
 
@@ -63,23 +63,32 @@ The second entry appears in your file as follows.
   Assets:Cash  -1,200 JPY
 ```
 
+## AI entry and receipts
+
+1. Install and enable [LLM Hub](https://github.com/takeshy/obsidian-llm-hub) in the same vault. Configure and verify an API model in LLM Hub. Desktop users can also use a local model. CLI models are excluded. No separate API key is needed in Accounting.
+2. Open **Bookkeeping → AI entry & receipts** and choose a model. Describe one transaction or attach one JPEG, PNG, WebP or PDF up to 10 MB. Use a model that supports the file type. You can add a payment method in the text field.
+3. Click **Send and draft**. Check the date, accounts, amounts and tax categories in the transaction form. The entry is written only when you click **Save**.
+
+[Preview AI entry](src/guide/en/ai.png)
+
 ## Built-in guide
 
 Run **Accounting: Open user guide** from the command palette, even before creating a ledger. You can also click **Guide** at the top of the bookkeeping pane or in **Settings → Accounting**.
 
-The [illustrated guide](docs/guide-en.png) covers 11 topics from setup to year-end closing. Click any screenshot to enlarge it. The guide works offline and follows Obsidian's language setting (English or Japanese).
+The [illustrated guide](docs/guide-en.png) covers 12 topics from setup to year-end closing. Click any screenshot to enlarge it. The guide works offline and follows Obsidian's language setting (English or Japanese).
 
 ## Data storage and privacy
 
 - New ledgers default to `accounting/<year>.beancount`. You can change the path when creating a file. Settings and journal templates are stored in the vault's plugin configuration.
-- The plugin does not upload your ledgers or bank statements. For imports, it reads only the CSV you select and processes it on your device. The file can be outside your vault.
+- CSV imports are processed on your device. Only the file you select is read, even if it is outside your vault.
+- **Send and draft** sends the text, selected attachment, account names, dates and currency to the model via LLM Hub. Accounting does not include your transaction history or other vault files. The provider may charge for usage.
 
 ## Beancount compatibility and limitations
 
 - To open an existing ledger, copy it into your vault and choose **Accounting: Open ledger**. The plugin expects Beancount syntax in `.beancount`, `.bean` and `.ledger` files. You can open multiple ledgers in separate tabs.
 - To create a ledger for a specific fiscal year, use the four-digit starting year as its filename. With an April start, the initial accounts in `2025.beancount` open on April 1, 2025, and the fiscal year ends on March 31, 2026.
 - Reports use recognized entries in the open file. The plugin preserves `include` directives but excludes the referenced files from reports. Saving preserves unedited text. Use a text editor for entries with syntax the form cannot reproduce.
-- AI input, receipt recognition and Google Sheets export are available in the [KiokuFlow edition](https://github.com/takeshy/hub-accounting).
+- Google Sheets export is available in the [KiokuFlow edition](https://github.com/takeshy/hub-accounting).
 
 ## License
 

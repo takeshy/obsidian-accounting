@@ -3,7 +3,9 @@
  */
 
 import * as React from "preact/compat";
-import { Notice } from "obsidian";
+import type { LlmHub } from "../ai/llmHub";
+import { AiEntry } from "./AiEntry";
+import { App, Notice } from "obsidian";
 import { t, tFormat, tAccount } from "../i18n";
 import { useDisplayDate, useStore } from "../store";
 import {
@@ -47,6 +49,8 @@ import { notifyError } from "./notice";
 import { formatLedgerErrorMessage } from "../core/diagnostics";
 
 interface PluginAPI {
+  app: App;
+  llmHub?: LlmHub;
   storage: {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
@@ -603,6 +607,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     setView("addTransaction");
   }
 
+  function draftEntry(posting: Posting): PostingEntry {
+    return { ...posting, amountInput: decimalAmount(posting).toFixed() };
+  }
+
   function handleTemplateSubmit() {
     const input = templateInput.trim();
     if (!ledger) return;
@@ -1000,6 +1008,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         }}>
           <Icon name="template" size={17} />{t("template.use")}
         </button>
+        {api.llmHub && <AiEntry app={api.app} hub={api.llmHub}
+          context={{ accounts: ledger.accounts, currency: settings.defaultCurrency, defaultDate, today, ...fiscalPeriod }}
+          onDraft={draft => prefillForm(draft.date, draft.payee, draft.narration,
+            draft.debit.map(draftEntry), draft.credit.map(draftEntry))} />}
       </div>
       <div className="accounting-tools">
         <button title={t("accounts.open")} onClick={() => setView("addAccount")}>

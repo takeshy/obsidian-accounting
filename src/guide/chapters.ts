@@ -2,6 +2,7 @@ import jaHome from "./ja/home.png";
 import jaSettings from "./ja/settings.png";
 import jaCreate from "./ja/create.png";
 import jaEntry from "./ja/entry.png";
+import jaAi from "./ja/ai.png";
 import jaJournal from "./ja/journal.png";
 import jaTemplate from "./ja/template.png";
 import jaAccount from "./ja/account.png";
@@ -13,6 +14,7 @@ import enHome from "./en/home.png";
 import enSettings from "./en/settings.png";
 import enCreate from "./en/create.png";
 import enEntry from "./en/entry.png";
+import enAi from "./en/ai.png";
 import enJournal from "./en/journal.png";
 import enTemplate from "./en/template.png";
 import enAccount from "./en/account.png";
@@ -74,6 +76,16 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
         "借方と貸方の合計を確認し、「保存」を押します。",
       ],
       tip: "複数の科目に分けるときは「＋ 追加」を押します。単一通貨なら金額を 1 行だけ空欄にすると残額を自動計算できます。",
+    },
+    {
+      topic: "AI 入力と領収書", heading: "LLM Hub で仕訳案を作る",
+      image: jaAi, alt: "LLM Hub のモデルを選び、文具代 1,200 円の取引を入力した画面。", wide: true,
+      steps: [
+        "同じ Vault で LLM Hub を有効にし、モデルを設定します。帳簿管理の「AIで入力・領収書の読み取り」を押します。",
+        "モデルを選び、取引を1件入力します。領収書なら「領収書を添付」で画像か PDF を選び、必要に応じて支払方法を補います。",
+        "送信内容を確認し、「送信して仕訳案を作成」を押します。日付、金額、科目、税区分を確認・修正してから「保存」を押します。",
+      ],
+      tip: "入力文、選択したファイル、勘定科目名、日付、通貨を選択したモデルに送信します。画像・PDF の対応はモデルによって異なります。通常の仕訳入力は LLM Hub なしでも使えます。",
     },
     {
       topic: "仕訳の検索と修正", heading: "入力した仕訳を探して直す",
@@ -188,6 +200,16 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
         "Check that debits and credits match, then click Save.",
       ],
       tip: "Use + Add to split the transaction across accounts. For a single currency, you can leave one amount blank to calculate the remainder automatically.",
+    },
+    {
+      topic: "AI & receipts", heading: "Draft an entry with LLM Hub",
+      image: enAi, alt: "LLM Hub model picker and a description of a 1,200 yen stationery purchase.", wide: true,
+      steps: [
+        "Enable LLM Hub in this vault and configure a model. Click AI entry & receipts in the bookkeeping pane.",
+        "Choose a model. Describe one transaction or click Attach receipt to select an image or PDF. Add details such as the payment method if needed.",
+        "Review what will be sent and click Send and draft. Check the date, amounts, accounts and tax categories, make any corrections and click Save.",
+      ],
+      tip: "Your text, selected file, account names, dates and currency go to the selected model. Image and PDF support depends on the model. Manual entry works without LLM Hub.",
     },
     {
       topic: "Journal", heading: "Find and correct a transaction",
