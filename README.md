@@ -4,7 +4,10 @@ Keep a double-entry ledger in your Obsidian vault. Open a Beancount file to reco
 
 [日本語](README_ja.md)
 
-![Editing a USD ledger and viewing the journal in Obsidian](docs/accounting.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/accounting-dark.png">
+  <img src="docs/accounting.png" alt="Accounting dashboard and recent transactions in Obsidian with a sample ledger">
+</picture>
 
 ## Install
 
@@ -21,6 +24,8 @@ To use an existing ledger, copy it into the vault and choose **Accounting: Open 
 ## Working with your books
 
 - Record and edit transactions with multiple postings, tags and links. Use journal templates for recurring entries and balance checks to reconcile accounts.
+- Choose a date range on the dashboard to compare income and expenses, track net worth and see spending by account. Hover over a month or focus the chart and use the arrow keys for exact amounts.
+- In narrow panes, switch between **Bookkeeping** and **Reports** at the top. Editing a journal entry opens the corresponding form.
 - Switch between the journal, balance sheet, income statement, trial balance, general ledger, subsidiary ledger and Japanese consumption tax report.
 - Use **Import Bank CSV** to preview statement rows and choose their counterpart accounts. **Export freee CSV** writes a CSV beside the current ledger.
 - **Year-End Close** creates the following year's ledger beside the current one. Assets, liabilities and equity carry forward by currency. Income and expense balances close into retained earnings.

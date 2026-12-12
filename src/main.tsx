@@ -10,10 +10,11 @@ import { localDate } from "./format";
 import { format } from "./core/formatter";
 import { createEmptyLedger } from "./core/ledger";
 import { getDefaultTemplates } from "./core/templates";
-import { setLanguage } from "./i18n";
+import { setLanguage, t } from "./i18n";
 import { LedgerContext, StoreState } from "./store";
 import { AccountingSettings, DEFAULT_SETTINGS, JournalTemplate, LedgerData } from "./types";
 import { LedgerPanel } from "./ui/LedgerPanel";
+import { Icon } from "./ui/Icon";
 import { MainView } from "./ui/MainView";
 import { SettingsPanel } from "./ui/SettingsPanel";
 
@@ -202,6 +203,7 @@ class LedgerView extends FileView {
 
 function LedgerWorkspace({ plugin, file, doc, save }: { plugin: AccountingPlugin; file: TFile; doc: Document; save: (next: LedgerData) => Promise<boolean> }) {
   const prefs = React.useSyncExternalStore(plugin.subscribe, plugin.snapshot);
+  const [pane, setPane] = React.useState<"entry" | "reports">("reports");
   const [ui, setUI] = React.useState<Partial<StoreState>>({});
   const parent = file.parent?.isRoot() ? "" : (file.parent?.path ?? "");
   const sibling = (name: string) => parent ? `${parent}/${name}` : name;
@@ -209,7 +211,12 @@ function LedgerWorkspace({ plugin, file, doc, save }: { plugin: AccountingPlugin
     confirm: (message: string) => confirmAction(plugin.app, message),
     activeReport: "dashboard" as const, filterAccount: "", filterQuery: "", filterDateFrom: "", filterDateTo: "", editingTxnId: null,
     ...ui, ledger: doc.ledger, fileName: file.name, settings: { ...prefs.accountingSettings, defaultCurrency: doc.ledger.options.operating_currency || prefs.accountingSettings.defaultCurrency }, templates: prefs.journalTemplates,
-    setState: (partial: Partial<StoreState>) => setUI(old => ({ ...old, ...partial })), saveLedger: save,
+    setState: (partial: Partial<StoreState>) => {
+      if (partial.editingTxnId) setPane("entry");
+      if (partial.activeReport) setPane("reports");
+      setUI(old => ({ ...old, ...partial }));
+    },
+    saveLedger: save,
   };
   const api = {
     storage: plugin.storage, openLedger: () => plugin.pick(),
@@ -224,9 +231,22 @@ function LedgerWorkspace({ plugin, file, doc, save }: { plugin: AccountingPlugin
       new Notice(label(`Saved ${saved.path}`, `${saved.path} に保存しました。`));
     },
   };
-  return <LedgerContext.Provider value={store}><div className="accounting-columns">
-    <LedgerPanel api={api} /><MainView />
-  </div></LedgerContext.Provider>;
+  return (
+    <LedgerContext.Provider value={store}>
+      <div className="accounting-pane-switch">
+        <button aria-pressed={pane === "entry"} onClick={() => setPane("entry")}>
+          <Icon name="book" />{t("pane.entry")}
+        </button>
+        <button aria-pressed={pane === "reports"} onClick={() => setPane("reports")}>
+          <Icon name="dashboard" />{t("pane.reports")}
+        </button>
+      </div>
+      <div className="accounting-columns" data-pane={pane}>
+        <LedgerPanel api={api} />
+        <MainView />
+      </div>
+    </LedgerContext.Provider>
+  );
 }
 
 class AccountingTab extends PluginSettingTab {

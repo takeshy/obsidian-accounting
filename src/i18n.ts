@@ -53,6 +53,15 @@ const translations: Record<string, Record<string, string>> = {
     "txn.documentPlaceholder": "receipt.pdf or file path",
 
     // Reports
+    "pane.entry": "Bookkeeping",
+    "pane.reports": "Reports",
+    "report.select": "Select report",
+    "dashboard.month": "{0}",
+    "dashboard.empty": "No transactions in this period.",
+    "tools.accounts": "Add account",
+    "tools.balance": "Add check",
+    "tools.templates": "Templates",
+    "tools.data": "Import & export",
     "report.dashboard": "Dashboard",
     "report.journal": "Journal",
     "report.balanceSheet": "Balance Sheet",
@@ -335,6 +344,15 @@ const translations: Record<string, Record<string, string>> = {
     "txn.documentPlaceholder": "receipt.pdf またはファイルパス",
 
     // Reports
+    "pane.entry": "帳簿管理",
+    "pane.reports": "レポート",
+    "report.select": "レポートを選択",
+    "dashboard.month": "{0}月",
+    "dashboard.empty": "この期間に取引はありません。",
+    "tools.accounts": "科目を開設",
+    "tools.balance": "残高検証を追加",
+    "tools.templates": "テンプレート",
+    "tools.data": "データ入出力",
     "report.dashboard": "ダッシュボード",
     "report.journal": "仕訳帳",
     "report.balanceSheet": "貸借対照表",
@@ -346,7 +364,7 @@ const translations: Record<string, Record<string, string>> = {
 
     // Dashboard
     "dashboard.netWorth": "純資産",
-    "dashboard.incomeExpenses": "収益 vs 費用",
+    "dashboard.incomeExpenses": "月別の収益と費用",
     "dashboard.netWorthTrend": "純資産推移",
     "dashboard.expenseBreakdown": "費用内訳",
 
@@ -575,7 +593,11 @@ const translations: Record<string, Record<string, string>> = {
   },
 };
 
-let currentLang = "en";
+let currentLang: "en" | "ja" = "en";
+
+export function getLanguage() {
+  return currentLang;
+}
 
 export function setLanguage(lang: string): void {
   currentLang = lang.startsWith("ja") ? "ja" : "en";
