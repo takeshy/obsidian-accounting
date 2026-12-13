@@ -48,6 +48,17 @@
 }
 .accounting-columns > * { overflow: auto; }
 .accounting-columns > .accounting-panel { border-inline-end: 1px solid var(--background-modifier-border); }
+/* Obsidian's floating phone navigation overlays both independently scrolling panes. */
+.is-phone:is(.is-floating-nav, .auto-full-screen) .accounting-columns {
+  --ac-nav-space: max(0px, var(--navbar-height, 56px) + var(--navbar-bottom-offset, env(safe-area-inset-bottom, 0px)) - var(--keyboard-height, 0px));
+}
+.accounting-columns > :is(.accounting-panel, .accounting-main) {
+  padding-bottom: max(38px, var(--ac-nav-space, 0px) + 12px);
+  scroll-padding-bottom: var(--ac-nav-space, 0px);
+}
+.accounting-columns .accounting-dialog-overlay {
+  padding-bottom: calc(12px + var(--ac-nav-space, 0px));
+}
 .accounting-pane-switch { display: none; }
 @container workspace (max-width: 780px) {
   .accounting-columns { grid-template-columns: minmax(0, 1fr); }
