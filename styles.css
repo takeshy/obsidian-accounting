@@ -1,4 +1,4 @@
-/* The file view owns two scroll areas. Keep both mounted when a split narrows. */
+/* Desktop reports and bookkeeping live in separate Obsidian views. */
 .accounting-workspace.view-content {
   container: workspace / inline-size;
   position: relative;
@@ -7,6 +7,38 @@
   padding: 0;
   overflow: hidden;
 }
+.accounting-workspace > .accounting-main,
+.accounting-book:not([hidden]),
+.accounting-book > .accounting-panel {
+  flex: 1;
+  min-height: 0;
+}
+.accounting-workspace > .accounting-main,
+.accounting-book > .accounting-panel { overflow: auto; }
+.accounting-book:not([hidden]) { display: flex; flex-direction: column; }
+.accounting-book[hidden] { display: none; }
+.accounting-target {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.accounting-target strong {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  font-size: var(--font-ui-small);
+  user-select: text;
+}
+.accounting-target button { flex: 1; font-size: var(--font-ui-smaller); }
+
+.accounting-sidebar .accounting-dialog-overlay { padding: 6px; }
+.accounting-sidebar :is(.accounting-dialog-header, .accounting-dialog-body, .accounting-dialog-footer) { padding: 10px; }
+.accounting-sidebar .accounting-dialog-footer { flex-wrap: wrap; }
+
+/* Mobile keeps both panes mounted when switching between them. */
 .accounting-columns {
   display: grid;
   grid-template-columns: clamp(310px, 31%, 408px) minmax(0, 1fr);
@@ -674,6 +706,10 @@
   .accounting-panel .accounting-entry .accounting-btn { font-size: 12px; padding: 6px 3px; gap: 4px; }
   .accounting-recent-txn-item { gap: 7px; padding: 11px 9px; }
   .accounting-posting-row:has(select:nth-child(3)) select:first-child { flex-basis: 100%; }
+}
+@container entry (max-width: 300px) {
+  .accounting-entry { grid-template-columns: 1fr 1.2fr; }
+  .accounting-entry .accounting-btn-template svg { display: none; }
 }
 @container entry (max-width: 265px) {
   .accounting-recent-txn-item { grid-template-columns: minmax(0, 1fr) auto; }

@@ -43,7 +43,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
         "コマンドパレットで「Accounting: 帳簿を作成」を選びます。すでに帳簿があれば「Accounting: 帳簿を開く」を選びます。",
         "「新規取引」で仕訳を保存し、「仕訳帳」で内容を確認します。年度のボタンから別の帳簿も開けます。",
       ],
-      tip: "画面が狭いときは上部の「帳簿管理」と「レポート」で切り替えます。このガイドでは架空の円建て帳簿を使います。",
+      tip: "デスクトップでは左リボンの本のアイコンで右の「帳簿管理」を開きます。ノートや PDF を開いても最後に選んだ帳簿に記帳できます。保存前に上部のパスを確認してください。モバイルの狭い画面では「帳簿管理」と「レポート」を切り替えます。",
     },
     {
       topic: "初期設定", heading: "通貨と年度の始まりを決める",
@@ -167,7 +167,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
         "Open the command palette and choose Accounting: Create ledger. If you already have a ledger in your vault, choose Accounting: Open ledger.",
         "Use New Transaction to record a purchase. Open Journal to check the result. The fiscal year button opens the ledger picker.",
       ],
-      tip: "In a narrow pane, switch between Bookkeeping and Reports at the top. This guide uses a fictional business that keeps its books in Japanese yen.",
+      tip: "On desktop, click the book icon in the left ribbon to open Bookkeeping in the right sidebar. Notes and PDFs leave the last ledger selected. Check its path at the top before saving. On narrow mobile screens, switch between Bookkeeping and Reports.",
     },
     {
       topic: "Settings", heading: "Choose a currency and fiscal year",

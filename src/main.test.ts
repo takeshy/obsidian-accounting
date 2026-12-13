@@ -1,14 +1,20 @@
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { App, PluginManifest, TFile } from "obsidian";
-import type { LedgerData } from "./types";
+import type { LedgerSession } from "./session";
 import { updateTransaction } from "./core/ledger";
 import AccountingPlugin from "./main";
 
 const host = vi.hoisted(() => ({
+  platform: { isMobile: false },
+  workspace: {
+    on: vi.fn(), trigger: vi.fn(), onLayoutReady: vi.fn(), getActiveViewOfType: vi.fn(),
+    getLeavesOfType: vi.fn(() => []), getRightLeaf: vi.fn(), revealLeaf: vi.fn(),
+  },
+  addCommand: vi.fn(), addRibbonIcon: vi.fn(),
   registerView: vi.fn(),
   render: vi.fn(),
   notice: vi.fn(),
-  vault: { read: vi.fn(), process: vi.fn(), on: vi.fn(), create: vi.fn(), getAbstractFileByPath: vi.fn() },
+  vault: { getFileByPath: vi.fn(), read: vi.fn(), process: vi.fn(), on: vi.fn(), create: vi.fn(), getAbstractFileByPath: vi.fn() },
 }));
 
 vi.mock("preact/compat/client", () => ({
@@ -16,17 +22,20 @@ vi.mock("preact/compat/client", () => ({
 }));
 vi.mock("obsidian", () => ({
   Plugin: class {
-    app = { vault: host.vault, workspace: { on: vi.fn(), trigger: vi.fn() } };
+    app = { vault: host.vault, workspace: host.workspace };
     registerView = host.registerView;
     loadData = async () => ({});
     registerExtensions() {}
-    addCommand() {}
-    addRibbonIcon() {}
+    addCommand = host.addCommand;
+    addRibbonIcon = host.addRibbonIcon;
     registerEvent() {}
     addSettingTab() {}
   },
+  Platform: host.platform,
+  ItemView: class {},
   FileView: class {
-    app = { vault: host.vault };
+    app = { vault: host.vault, workspace: host.workspace };
+    addAction() {}
     contentEl = { addClass: vi.fn() };
     registerEvent() {}
   },
@@ -34,6 +43,12 @@ vi.mock("obsidian", () => ({
   FuzzySuggestModal: class {}, PluginSettingTab: class {}, Modal: class {},
   TFile: class {}, TFolder: class {}, Notice: class { constructor(message: string) { host.notice(message); } },
 }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  host.platform.isMobile = false;
+  host.workspace.getActiveViewOfType.mockReturnValue(null);
+});
 
 it("binds Vault writes to the loaded file and rejects stale reads and external edits", async () => {
   const plugin = new AccountingPlugin({} as App, {} as PluginManifest);
@@ -55,21 +70,103 @@ it("binds Vault writes to the loaded file and rejects stale reads and external e
   await view.onLoadFile(b);
   finish("");
   await firstRead;
-  const props = () => host.render.mock.lastCall![0].props as {
-    file: TFile; doc: { ledger: LedgerData }; save(next: LedgerData): Promise<boolean>;
-  };
-  expect(props().file).toBe(b);
-  const { doc, save } = props();
+  const session: LedgerSession = host.render.mock.lastCall![0].props.session;
+  expect(session.file).toBe(b);
+  const doc = session.snapshot().doc!;
+  const save = (next: typeof doc.ledger) => session.save(doc, next, 2);
   const next = updateTransaction(doc.ledger, doc.ledger.transactions[0].id, { narration: "Dinner" });
   expect(await save(next)).toBe(true);
   expect(files.get(a)).toBe("");
   expect(files.get(b)).toBe(source.replace("Lunch", "Dinner"));
   files.set(b, "; external edit");
-  expect(await props().save(props().doc.ledger)).toBe(false);
+  const updated = session.snapshot().doc!;
+  expect(await session.save(updated, updated.ledger, 2)).toBe(false);
   expect(files.get(b)).toBe("; external edit");
   expect(await save(next)).toBe(false);
 
   host.vault.create.mockRejectedValueOnce(new Error("File already exists"));
   await expect(plugin.create("B.bean", "")).rejects.toThrow("File already exists");
   expect(files.get(b)).toBe("; external edit");
+});
+
+it("reuses one right sidebar across startup, command and ribbon", async () => {
+  const plugin = new AccountingPlugin({} as App, {} as PluginManifest);
+  await plugin.onload();
+  expect(host.registerView.mock.calls.map(([id]) => id)).toEqual(["accounting-ledger", "accounting-bookkeeping"]);
+  const leaf = { setViewState: vi.fn().mockResolvedValue(undefined) };
+  host.workspace.getRightLeaf.mockReturnValue(leaf);
+  host.workspace.onLayoutReady.mock.calls[0][0]();
+  host.addRibbonIcon.mock.calls[0][2]();
+  host.addCommand.mock.calls.find(([command]) => command.id === "open-bookkeeping")![0].callback();
+  await vi.waitFor(() => expect(host.workspace.revealLeaf).toHaveBeenCalledWith(leaf));
+  expect(host.workspace.getRightLeaf).toHaveBeenCalledTimes(1);
+  expect(leaf.setViewState).toHaveBeenCalledWith({ type: "accounting-bookkeeping", active: false });
+});
+
+it("keeps the selected ledger while reading a note and isolates other tabs and late reads", async () => {
+  const plugin = new AccountingPlugin({} as App, {} as PluginManifest);
+  await plugin.onload();
+  const makeView = host.registerView.mock.calls[0][1];
+  const a = makeView({}), b = makeView({});
+  await a.onOpen();
+  await b.onOpen();
+  const activate = host.workspace.on.mock.calls.find(([event]) => event === "active-leaf-change")![1];
+  let finish!: (text: string) => void;
+  host.vault.read.mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve; })).mockResolvedValue("");
+  host.workspace.getActiveViewOfType.mockReturnValue(a);
+  const first = a.onLoadFile({ path: "A/2026.bean" });
+  const aSession = plugin.sidebarState().selected!;
+  await b.onLoadFile({ path: "B/2026.bean" });
+  expect(plugin.sidebarState().selected).toBe(aSession);
+  activate({ view: b });
+  const bSession = plugin.sidebarState().selected!;
+  bSession.setUI({ activeReport: "journal" });
+  activate({ view: {} });
+  await b.onUnloadFile();
+  finish("");
+  await first;
+  expect(plugin.sidebarState().selected).toBe(bSession);
+  expect(bSession.file.path).toBe("B/2026.bean");
+  expect(aSession.snapshot().ui).toEqual({});
+  expect(plugin.attach(bSession.file)).toBe(bSession);
+  expect(bSession.snapshot().ui.activeReport).toBe("journal");
+  plugin.detach(bSession);
+  const stale = bSession.snapshot().doc!;
+  activate({ view: a });
+  expect(plugin.sidebarState().sessions).toEqual([aSession]);
+  expect(await bSession.save(stale, stale.ledger, 2)).toBe(false);
+  expect(host.vault.process).not.toHaveBeenCalled();
+});
+
+it("keeps the combined mobile view without registering a desktop panel", async () => {
+  host.platform.isMobile = true;
+  const plugin = new AccountingPlugin({} as App, {} as PluginManifest);
+  await plugin.onload();
+  expect(host.registerView).toHaveBeenCalledTimes(1);
+  expect(host.workspace.onLayoutReady).not.toHaveBeenCalled();
+  const view = host.registerView.mock.calls[0][1]({});
+  await view.onOpen();
+  host.vault.read.mockResolvedValue("");
+  await view.onLoadFile({ path: "2026.bean" });
+  expect(host.render.mock.lastCall![0].props.mode).toBe("combined");
+  expect(host.workspace.getRightLeaf).not.toHaveBeenCalled();
+});
+
+it("restores a sidebar target without a report and ignores deferred state after selection", async () => {
+  const plugin = new AccountingPlugin({} as App, {} as PluginManifest);
+  await plugin.onload();
+  const file = { path: "books/2026.bean", extension: "bean" } as TFile;
+  host.vault.getFileByPath.mockReturnValueOnce(null).mockReturnValueOnce({ extension: "md" }).mockReturnValueOnce(file);
+  host.vault.read.mockResolvedValue("");
+  await plugin.restoreTarget("missing.bean");
+  await plugin.restoreTarget("note.md");
+  expect(plugin.sidebarState().selected).toBeUndefined();
+  await plugin.restoreTarget(file.path);
+  expect(plugin.sidebarState().selected?.file).toBe(file);
+  expect(plugin.sidebarState().selected?.reports).toBe(0);
+  const other = plugin.attach({ path: "other.bean" } as TFile);
+  plugin.select(other);
+  await plugin.restoreTarget(file.path);
+  expect(plugin.sidebarState().selected).toBe(other);
+  expect(host.vault.read).toHaveBeenCalledTimes(1);
 });
