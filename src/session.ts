@@ -7,6 +7,21 @@ import { notifyError } from "./ui/notice";
 
 export type LedgerDocument = ReturnType<typeof readLedger>;
 
+// Local edits retain the original transaction objects for untouched entries.
+// Match in file order, since the UI list may be sorted and contain synthetic pads.
+function readLocalSave(text: string, previous: LedgerData, next: LedgerData) {
+  const doc = readLedger(text);
+  const written = next.directives.filter(d => d.type === "transaction");
+  const parsed = doc.ledger.directives.filter(d => d.type === "transaction");
+  if (written.length !== parsed.length) return doc;
+  const original = new Set(previous.transactions);
+  written.forEach(({ data }, i) => {
+    // The parser shares this object between directives and transactions.
+    if (original.has(data)) parsed[i].data.id = data.id;
+  });
+  return doc;
+}
+
 interface Snapshot {
   doc?: LedgerDocument;
   revision: number;
@@ -68,7 +83,7 @@ export class LedgerSession {
         });
         if (this.state.doc === doc) {
           this.readRequest++;
-          this.publish({ ...this.state, doc: readLedger(text) });
+          this.publish({ ...this.state, doc: readLocalSave(text, doc.ledger, next) });
         }
       } finally { delete this.pending; }
       return true;

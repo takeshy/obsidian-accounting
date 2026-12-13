@@ -1,6 +1,7 @@
 import * as React from "preact/compat";
 
 const paths = {
+  copy: "M9 9h12v12H9zM15 6V3H3v12h3",
   sparkles: "M10 4 12.5 11 19 13.5 12.5 16 10 23 7.5 16 1 13.5 7.5 11ZM19 1v7m-3.5-3.5h7",
   help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4.5 2.6Q12 12.4 12 14m0 3h.01",
   zoom: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6M7 10h6m-3-3v6",

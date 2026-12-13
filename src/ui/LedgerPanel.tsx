@@ -4,6 +4,8 @@
 
 import * as React from "preact/compat";
 import type { AiProvider } from "../ai/providers";
+import type { BankRule } from "../core/suggestions";
+import { canSaveOccurrence, formPostings, monthlyDrafts, occurrenceKey, possibleDuplicate, remainingAmount, scheduleKey, withSchedule } from "../core/workflows";
 import { AiEntry } from "./AiEntry";
 import { App, Notice } from "obsidian";
 import { t, tFormat, tAccount } from "../i18n";
@@ -50,6 +52,9 @@ import { formatLedgerErrorMessage } from "../core/diagnostics";
 
 interface PluginAPI {
   app: App;
+  bankRules: BankRule[];
+  lastModel?: string;
+  saveReceipt(txn: Omit<Transaction, "id">, file: File): Promise<{ path: string }>;
   aiProviders?: AiProvider[];
   storage: {
     get(key: string): Promise<unknown>;
@@ -78,6 +83,11 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   const [txnNote, setTxnNote] = React.useState("");
   const [txnDocument, setTxnDocument] = React.useState("");
 
+  const [receipt, setReceipt] = React.useState<File>();
+  const [saving, setSaving] = React.useState(false);
+  const [monthly, setMonthly] = React.useState(false);
+  const [occurrence, setOccurrence] = React.useState<string>();
+  const [month, setMonth] = React.useState("");
   interface PostingEntry extends Posting { originalIndex?: number; amountInput?: string }
   const emptyEntry = (): PostingEntry => ({ account: "", amount: null, currency: "" });
   const [debitEntries, setDebitEntries] = React.useState<PostingEntry[]>([emptyEntry()]);
@@ -114,45 +124,57 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   const today = localDate();
   const defaultDate = today >= fiscalPeriod.start && today <= fiscalPeriod.end ? today : fiscalPeriod.start;
 
+  const selectedMonth = month || defaultDate.slice(0, 7);
+  const drafts = React.useMemo(() => monthlyDrafts(ledger, selectedMonth), [ledger, selectedMonth]);
+
+  React.useEffect(() => {
+    if (store.receipt && view !== "main") {
+      new Notice(t("receipt.busy"));
+      setState({ receipt: undefined });
+    }
+  }, [store.receipt]);
+
   // Editing transaction ID (set from MainView's edit button)
   const [editingId, setEditingId] = React.useState<string | null>(null);
 
   // When MainView sets editingTxnId, populate form and switch to edit view
   React.useEffect(() => {
-    const txnId = store.editingTxnId;
+    const txnId = store.copyTxnId ?? store.editingTxnId;
     if (!txnId || !ledger) return;
     const txn = ledger.transactions.find((t) => t.id === txnId);
     if (!txn || txn.generatedPad) {
-      setState({ editingTxnId: null });
+      setState({ editingTxnId: null, copyTxnId: null });
       return;
     }
 
-    setEditingId(txnId);
-    setTxnDate(txn.date);
+    setState({ editingTxnId: null, copyTxnId: null });
+    if (saving) return;
+    if (view === "main") loadForm(txn, !!store.copyTxnId);
+    else void store.confirm(t("txn.replace")).then(ok => { if (ok) loadForm(txn, !!store.copyTxnId); });
+  }, [store.editingTxnId, store.copyTxnId]);
+
+  function loadForm(txn: Transaction, copy: boolean, date = defaultDate, key?: string) {
+    setEditingId(copy ? null : txn.id);
+    setReceipt(undefined);
+    setMonthly(!copy && !!getTxnMeta(txn.metadata, scheduleKey));
+    setOccurrence(key);
+    setTxnDate(copy ? date : txn.date);
     setTxnPayee(txn.payee || "");
     setTxnNarration(txn.narration);
     setTxnFlag(txn.flag);
     setTxnMarkers([...txn.tags.map(tag => "#" + tag), ...txn.links.map(link => "^" + link)].join(" "));
     setTxnNote(getTxnMeta(txn.metadata, "note"));
-    setTxnDocument(getTxnMeta(txn.metadata, "document"));
+    setTxnDocument(copy ? "" : getTxnMeta(txn.metadata, "document"));
 
     const debits: PostingEntry[] = [];
     const credits: PostingEntry[] = [];
-    const resolved = autoBalance(txn);
-    txn.postings.forEach((p, index) => {
-      const credit = decimalAmount(resolved.postings[index]).lt(0);
-      (credit ? credits : debits).push({
-        ...p,
-        originalIndex: index,
-        amountInput: p.amount === null ? "" : decimalAmount(p).abs().toFixed(),
-        amount: p.amount === null ? null : Math.abs(p.amount),
-      });
-    });
+    for (const { entry, credit } of formPostings(txn, copy)) {
+      (credit ? credits : debits).push(entry);
+    }
     setDebitEntries(debits.length > 0 ? debits : [emptyEntry()]);
     setCreditEntries(credits.length > 0 ? credits : [emptyEntry()]);
     setView("addTransaction");
-    setState({ editingTxnId: null });
-  }, [store.editingTxnId]);
+  }
 
   // Account form state
   const [accName, setAccName] = React.useState("");
@@ -255,7 +277,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
       narration: txnNarration,
       postings,
       ...markers,
-      metadata: mergeTransactionMetadata(original?.metadata, txnNote, txnDocument),
+      metadata: withSchedule(mergeTransactionMetadata(original?.metadata, txnNote, txnDocument), monthly, occurrence),
     };
 
     if (!isBalanced(txn)) {
@@ -263,13 +285,29 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
       return;
     }
 
+    if (!canSaveOccurrence(ledger, original, occurrence, txnDate, fiscalPeriod)) {
+      return void new Notice(t("txn.monthTaken"));
+    }
+    const duplicate = possibleDuplicate(ledger.transactions, txn, editingId);
+    if (duplicate && !await store.confirm(tFormat("txn.duplicate", duplicate.date, duplicate.payee ?? "", duplicate.narration))) return;
+
+    let savedPath = "";
+    if (receipt) {
+      savedPath = (await api.saveReceipt(txn, receipt)).path;
+      setReceipt(undefined);
+      setTxnDocument(savedPath);
+      txn.metadata = mergeTransactionMetadata(txn.metadata, txnNote, savedPath);
+    }
     let newLedger: LedgerData;
     if (editingId) {
       newLedger = updateTransaction(ledger, editingId, txn);
     } else {
       newLedger = addTransaction(ledger, txn);
     }
-    if (!await saveLedger(newLedger)) return;
+    if (!await saveLedger(newLedger)) {
+      if (savedPath) new Notice(tFormat("receipt.retained", savedPath));
+      return;
+    }
 
     // Reset form
     setEditingId(null);
@@ -315,6 +353,12 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
               onChange={(ev) => handleEntryChange(side, i, "amount", ev.currentTarget.value)}
               placeholder={t("amount")}
             />
+            {e.amount === null && <button type="button" className="accounting-btn accounting-btn-sm"
+              onClick={() => {
+                const value = remainingAmount(entries, side === "debit" ? creditEntries : debitEntries, i, settings.defaultCurrency);
+                if (value) handleEntryChange(side, i, "amount", value);
+                else new Notice(t("txn.noDifference"));
+              }}>{t("txn.difference")}</button>}
             {isTaxRelevantAccount(e.account) && (
               <select
                 value={e.taxCategory || ""}
@@ -594,6 +638,9 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     setTxnPayee(payee);
     setTxnNarration(narration);
     setTxnMarkers("");
+    setReceipt(undefined);
+    setMonthly(false);
+    setOccurrence(undefined);
     setTxnNote("");
     setTxnDocument("");
     setTxnFlag("*");
@@ -683,12 +730,19 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           />
 
           <label>{t("txn.document")}</label>
-          <input
+          {receipt ? <div className="accounting-receipt">
+            {receipt.name} · {t("receipt.save")}
+            <button className="accounting-link" onClick={() => setReceipt(undefined)}>{t("ai.remove")}</button>
+          </div> : <input
             type="text"
             value={txnDocument}
             onChange={(e) => setTxnDocument(e.currentTarget.value)}
             placeholder={t("txn.documentPlaceholder")}
-          />
+          />}
+          {!occurrence && !getTxnMeta(ledger.transactions.find(txn => txn.id === editingId)?.metadata, occurrenceKey) && <label>
+            <input type="checkbox" checked={monthly} onChange={e => setMonthly(e.currentTarget.checked)} />
+            {" "}{t("txn.monthly")}
+          </label>}
 
           <label>
             <input
@@ -713,12 +767,16 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         </div>
 
         <div className="accounting-form-actions">
-          <button className="accounting-btn accounting-btn-primary" onClick={() => void handleSubmitTransaction().catch(notifyError)}>
+          <button className="accounting-btn accounting-btn-primary" disabled={saving} onClick={() => {
+            setSaving(true);
+            void handleSubmitTransaction().catch(notifyError).finally(() => setSaving(false));
+          }}>
             {t("save")}
           </button>
           <button
             className="accounting-btn"
-            onClick={() => {
+            disabled={saving} onClick={() => {
+              setReceipt(undefined);
               setEditingId(null);
               setTxnNote("");
               setTxnDocument("");
@@ -959,7 +1017,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   const openReport = (activeReport: "dashboard" | "journal") => {
     const fy = getFiscalYearRange(currentFiscalYear, settings.fiscalYearStartMonth);
     setState({
-      activeReport, filterDateFrom: activeReport === "dashboard" ? fy.start : "",
+      activeReport, pendingOnly: false, filterDateFrom: activeReport === "dashboard" ? fy.start : "",
       filterDateTo: activeReport === "dashboard" ? fy.end : "", filterQuery: "", filterAccount: "",
     });
   };
@@ -1010,9 +1068,29 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         </button>
         {!!api.aiProviders?.length && <AiEntry app={api.app} providers={api.aiProviders}
           context={{ accounts: ledger.accounts, currency: settings.defaultCurrency, defaultDate, today, ...fiscalPeriod }}
-          onDraft={draft => prefillForm(draft.date, draft.payee, draft.narration,
-            draft.debit.map(draftEntry), draft.credit.map(draftEntry))} />}
+          source={store.receipt} consumeSource={() => setState({ receipt: undefined })}
+          lastModel={api.lastModel} remember={model => api.storage.set("lastModel", model)}
+          onDraft={(draft, file, source) => {
+            prefillForm(draft.date, draft.payee, draft.narration, draft.debit.map(draftEntry), draft.credit.map(draftEntry));
+            setReceipt(file);
+            setTxnDocument(source?.path ?? "");
+          }} />}
       </div>
+      {ledger.transactions.some(txn => getTxnMeta(txn.metadata, scheduleKey)) && (
+        <details className="accounting-recurring">
+          <summary>{tFormat("txn.drafts", drafts.length)} · {selectedMonth}</summary>
+          <input type="month" aria-label={t("date")} value={selectedMonth} min={fiscalPeriod.start.slice(0, 7)}
+            max={fiscalPeriod.end.slice(0, 7)} onChange={e => {
+              const value = e.currentTarget.value;
+              if (/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value) && value + "-01" >= fiscalPeriod.start && value + "-01" <= fiscalPeriod.end) setMonth(value);
+            }} />
+          {drafts.map(({ txn, key, date }) => (
+            <button key={key} className="accounting-link" onClick={() => loadForm(txn, true, date, key)}>
+              {displayDate(date)} · {txn.payee || txn.narration || txn.postings[0].account}
+            </button>
+          ))}
+        </details>
+      )}
       <div className="accounting-tools">
         <button title={t("accounts.open")} onClick={() => setView("addAccount")}>
           <Icon name="accounts" size={18} />{t("tools.accounts")}
@@ -1141,8 +1219,8 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
             .map((p) => tAccount(p.account))
             .join(" / ");
           return (
+            <div key={txn.id} className="accounting-recent-row">
             <button
-              key={txn.id}
               type="button"
               className="accounting-recent-txn-item"
               title={[txn.payee, txn.narration, accountSummary].filter(Boolean).join(" · ")}
@@ -1160,6 +1238,9 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
                 <span>{displayDate(txn.date)}</span>
               </span>
             </button>
+            <button className="accounting-icon-btn" aria-label={t("txn.copy")} title={t("txn.copy")}
+              disabled={txn.generatedPad} onClick={() => loadForm(txn, true)}><Icon name="copy" /></button>
+            </div>
           );
         })}
       </div>
@@ -1258,6 +1339,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
 
       {showImport && (
         <CsvImportDialog
+          rules={api.bankRules} path={store.path} remember={rules => api.storage.set("bankRules", rules)}
           ledger={ledger}
           settings={settings}
           onImport={async (newLedger) => {

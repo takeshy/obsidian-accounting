@@ -237,7 +237,7 @@ export function parseCSV(text: string, preset: BankFormatPreset): ParsedRow[] {
     rows.push({
       rowIndex: i + 1,
       date,
-      description: description || "-",
+      description,
       withdrawal,
       deposit,
       counterpartAccount: withdrawal !== 0 ? "Expenses:Miscellaneous" : "Income:OtherIncome",
@@ -267,7 +267,7 @@ export function rowToTransaction(
   return {
     date: row.date,
     flag: "*",
-    narration: row.description,
+    narration: row.description || "-",
     postings,
     tags: ["csv-import"],
     links: [],
@@ -288,7 +288,7 @@ export function findBankDuplicates(ledger: LedgerData, rows: ParsedRow[], bank: 
     }
   }
   return rows.map(row => {
-    const id = key(row.date, row.description, String(row.deposit - row.withdrawal));
+    const id = key(row.date, row.description || "-", String(row.deposit - row.withdrawal));
     const available = counts.get(id) ?? 0;
     if (!available) return false;
     counts.set(id, available - 1);

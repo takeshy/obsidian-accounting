@@ -77,11 +77,37 @@ The second entry appears in your file as follows.
 
 [Preview AI entry](src/guide/en/ai.png)
 
+When you save the transaction, Accounting copies the selected receipt into a folder beside the ledger, for example `practice/receipts/2026/06/2026-06-12_Pine_Stationery_1200.jpg`. It adds a number if the filename already exists. Click **Remove** before saving to skip the copy. On mobile, **Take photo** requests the camera where supported.
+
+For a vault image or PDF, choose **Create a transaction from this receipt** in its file menu to link the original. Check the model before sending. The last model that produced a draft is preselected if available. Click the attachment in Journal to open it. Deleting an entry keeps the file.
+
+## Daily entries and monthly review
+
+- **Duplicate and balance** an entry from Recent Transactions or Journal. The new draft omits the attachment. Use **Fill difference** in an empty amount field to fill the remainder for that currency. Before saving, a warning identifies similar transactions with the same date, total and payee. If both payees are blank, the narration must match.
+- **[Monthly drafts](src/guide/en/monthly.png)** start when you check **Suggest monthly from next month** and save the source entry. Choose a month in Bookkeeping, open a draft, review it and save. Shorter months use the last available day. Recorded months drop out of the suggestions. Uncheck the monthly option on the original entry and save to stop. You can still correct the dates of past entries. The schedule lives in ledger metadata and does not carry over to another file at year-end.
+- **[Journal](src/guide/en/journal.png)** accepts searches like `#office` and `^order-12`. Click a tag or link to search for it. **Incomplete** counts matching entries and filters the list. Use **Mark complete** on an entry. Reports include incomplete transactions.
+- **Import Bank CSV** suggests a counterpart when the description matches a payee or narration with one clear choice in completed entries. Blank descriptions skip suggestions and rule registration. Card refunds are matched separately from purchases. Check **Remember for this description** and import the row to prioritize that account next time. Rules match the ledger path, bank account, currency, direction and description. Save the same rule again to update it. The plugin configuration stores remembered descriptions and accounts and the last AI model.
+- **Reports** have shortcuts for this month, the previous month and the current and previous fiscal years. Click account amounts in Balance Sheet, Income Statement or Trial Balance to open General Ledger. **[Monthly comparison](src/guide/en/comparison.png)** shows income, expenses and net income against the previous month or the same month last year. A zero baseline displays “—” for the percentage. For year-named ledgers missing a month's entries, it looks for that fiscal year's file in the same folder with the same extension.
+
+## Embed a report in a note
+
+Paste this block into a note to display the practice ledger. The report updates when the file changes.
+
+```accounting
+ledger: practice/2026.beancount
+report: income-statement
+month: 2026-06
+```
+
+Use a vault-relative path for `ledger`. Supported reports are `income-statement`, `balance-sheet` and `trial-balance` (both as of month-end), and `dashboard`. The default is the current month's income statement.
+
+![June 2026 income statement embedded in a note](src/guide/en/embed.png)
+
 ## Built-in guide
 
 Run **Accounting: Open user guide** from the command palette, even before creating a ledger. You can also click **Guide** at the top of the bookkeeping pane or in **Settings → Accounting**.
 
-The [illustrated guide](docs/guide-en.png) covers 12 topics from setup to year-end closing. Click any screenshot to enlarge it. The guide works offline and follows Obsidian's language setting (English or Japanese).
+The [illustrated guide](docs/guide-en.png) covers 15 topics from setup to year-end closing. Click any screenshot to enlarge it. The guide works offline and follows Obsidian's language setting (English or Japanese).
 
 ## Data storage and privacy
 

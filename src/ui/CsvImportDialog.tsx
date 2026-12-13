@@ -1,3 +1,4 @@
+import { BankRule, rememberedRules, suggestAccounts } from "../core/suggestions";
 import { notifyError } from "./notice";
 import { useDisplayDate } from "../store";
 import { Notice } from "obsidian";
@@ -22,6 +23,9 @@ import {
 
 interface CsvImportDialogProps {
   ledger: LedgerData;
+  path: string;
+  rules: BankRule[];
+  remember: (rules: BankRule[]) => Promise<void>;
   settings: AccountingSettings;
   onImport: (newLedger: LedgerData) => Promise<boolean>;
   onClose: () => void;
@@ -29,12 +33,12 @@ interface CsvImportDialogProps {
 
 type Step = "file" | "preview";
 
-export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImportDialogProps) {
+export function CsvImportDialog({ ledger, settings, path, rules, remember, onImport, onClose }: CsvImportDialogProps) {
   const displayDate = useDisplayDate();
   const [step, setStep] = React.useState<Step>("file");
   const [presetId, setPresetId] = React.useState("generic");
   const [bankAccount, setBankAccount] = React.useState("");
-  const [rows, setRows] = React.useState<(ParsedRow & { duplicate: boolean })[]>([]);
+  const [rows, setRows] = React.useState<(ParsedRow & { duplicate: boolean; remember?: boolean; suggestion?: string })[]>([]);
   const [fileBuffer, setFileBuffer] = React.useState<ArrayBuffer | null>(null);
   const [error, setError] = React.useState("");
 
@@ -93,7 +97,7 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
         return;
       }
       const duplicates = findBankDuplicates(ledger, parsed, bankAccount, settings.defaultCurrency);
-      setRows(parsed.map((row, i) => ({
+      setRows(suggestAccounts(ledger, parsed, bankAccount, settings.defaultCurrency, rules).map((row, i) => ({
         ...row,
         enabled: !duplicates[i],
         duplicate: duplicates[i],
@@ -116,7 +120,7 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
   }
 
   function handleCounterpartChange(idx: number, account: string) {
-    setRows((prev) => prev.map((r, i) => i === idx ? { ...r, counterpartAccount: account } : r));
+    setRows((prev) => prev.map((r, i) => i === idx ? { ...r, counterpartAccount: account, suggestion: undefined } : r));
   }
 
   async function handleImport() {
@@ -124,6 +128,8 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
     const count = rows.filter((r) => r.enabled).length;
     if (!await onImport(newLedger)) return;
     new Notice(tFormat("import.importSuccess", count));
+    const additions = rememberedRules(rows, path, bankAccount, settings.defaultCurrency);
+    if (additions.length) await remember(additions);
   }
 
   const enabledCount = rows.filter((r) => r.enabled).length;
@@ -191,7 +197,7 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
                           />
                         </td>
                         <td>{displayDate(row.date)}</td>
-                        <td>{row.description}{row.duplicate && <small> ({t("import.duplicate")})</small>}</td>
+                        <td>{row.description || "-"}{row.duplicate && <small> ({t("import.duplicate")})</small>}</td>
                         <td style={{ textAlign: "right" }} className={row.withdrawal !== 0 ? "accounting-negative" : ""}>
                           {row.withdrawal !== 0 ? row.withdrawal.toLocaleString() : ""}
                         </td>
@@ -208,6 +214,12 @@ export function CsvImportDialog({ ledger, settings, onImport, onClose }: CsvImpo
                               <option key={a.name} value={a.name}>{tAccount(a.name)}</option>
                             ))}
                           </select>
+                          {row.suggestion && <small> {t("import." + row.suggestion)}</small>}
+                          {row.description.trim() && <label className="accounting-remember">
+                            <input type="checkbox" disabled={!row.enabled} checked={!!row.remember}
+                              onChange={() => setRows(prev => prev.map((r, j) => j === i ? { ...r, remember: !r.remember } : r))} />
+                            {t("import.remember")}
+                          </label>}
                         </td>
                       </tr>
                     ))}

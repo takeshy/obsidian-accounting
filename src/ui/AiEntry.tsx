@@ -1,18 +1,31 @@
 import * as React from "preact/compat";
 import { createRoot } from "preact/compat/client";
-import { App, Modal, Platform, arrayBufferToBase64 } from "obsidian";
+import { App, Modal, Platform, type TFile, arrayBufferToBase64 } from "obsidian";
 import { Draft, JournalContext, requestDraft } from "../ai/journal";
 import { AiProvider, Model, Receipt, providerName, usableModel } from "../ai/providers";
 import { t } from "../i18n";
+import { formats, loadReceipt } from "../receipts";
+import { notifyError } from "./notice";
 import { Icon } from "./Icon";
 
 interface Props {
   providers: AiProvider[];
   context: JournalContext;
-  onDraft: (draft: Draft) => void;
+  onDraft: (draft: Draft, file?: File, source?: TFile) => void;
+  source?: TFile;
+  consumeSource: () => void;
+  lastModel?: string;
+  remember: (model: string) => Promise<void>;
 }
 
-export function AiEntry({ app, providers, context, onDraft }: Props & { app: App }) {
+export function AiEntry(props: Props & { app: App }) {
+  const { app, providers, context, onDraft, source } = props;
+  React.useEffect(() => {
+    if (source) {
+      props.consumeSource();
+      open();
+    }
+  }, [source]);
   const modal = React.useRef<Modal | null>(null);
   React.useLayoutEffect(() => () => modal.current?.close(),
     [providers, context.accounts, context.currency, context.start, context.end]);
@@ -29,9 +42,9 @@ export function AiEntry({ app, providers, context, onDraft }: Props & { app: App
       root.unmount();
     };
     dialog.open();
-    root.render(<AiForm providers={providers} context={context} close={() => dialog.close()} onDraft={draft => {
+    root.render(<AiForm {...props} close={() => dialog.close()} onDraft={(draft, file, original) => {
       dialog.close();
-      onDraft(draft);
+      onDraft(draft, file, original);
     }} />);
   }
   return (
@@ -40,10 +53,6 @@ export function AiEntry({ app, providers, context, onDraft }: Props & { app: App
     </button>
   );
 }
-
-const formats = new Map([
-  ["image/jpeg", "jpg"], ["image/png", "png"], ["image/webp", "webp"], ["application/pdf", "pdf"],
-]);
 
 async function readReceipt(file: File): Promise<Receipt> {
   const extension = formats.get(file.type);
@@ -56,7 +65,8 @@ async function readReceipt(file: File): Promise<Receipt> {
 
 interface Choice { provider: AiProvider; model: Model; label: string }
 
-function AiForm({ providers, context, onDraft, close }: Props & { close: () => void }) {
+function AiForm({ app, providers, context, onDraft, close, source, lastModel, remember }: Props & { app: App; close: () => void }) {
+  const [original, setOriginal] = React.useState(source);
   const [models, setModels] = React.useState<Choice[]>();
   const [model, setModel] = React.useState("");
   const [input, setInput] = React.useState("");
@@ -64,6 +74,14 @@ function AiForm({ providers, context, onDraft, close }: Props & { close: () => v
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const picker = React.useRef<HTMLInputElement>(null);
+  const camera = React.useRef<HTMLInputElement>(null);
+  function choose(input: HTMLInputElement) {
+    const selected = input.files?.[0];
+    input.value = "";
+    if (!selected) return;
+    setFile(selected);
+    setError("");
+  }
   const request = React.useRef<AbortController | null>(null);
   React.useLayoutEffect(() => {
     let mounted = true;
@@ -77,7 +95,9 @@ function AiForm({ providers, context, onDraft, close }: Props & { close: () => v
         provider, model, label: several ? `${model.name} (${providerName(provider)})` : model.name,
       }));
       setModels(available);
-      if (available.length === 1) setModel("0");
+      const previous = available.findIndex(m => m.provider.id + ":" + m.model.id === lastModel);
+      if (previous >= 0) setModel(String(previous));
+      else if (available.length === 1) setModel("0");
     });
     return () => {
       mounted = false;
@@ -86,17 +106,22 @@ function AiForm({ providers, context, onDraft, close }: Props & { close: () => v
   }, [providers]);
 
   async function generate() {
-    if (!model || request.current || (!file && !input.trim())) return;
+    if (!model || request.current || (!file && !original && !input.trim())) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
     setError("");
     try {
-      const receipt = file && await readReceipt(file);
+      const selected = original ? await loadReceipt(app.vault, original) : file;
+      const receipt = selected && await readReceipt(selected);
+      if (controller.signal.aborted) return;
       const choice = models?.[Number(model)];
       if (!choice) return;
       const draft = await requestDraft(choice.provider, choice.model.id, context, input, receipt, controller.signal);
-      if (!controller.signal.aborted) onDraft(draft);
+      if (!controller.signal.aborted) {
+        void remember(choice.provider.id + ":" + choice.model.id).catch(notifyError);
+        onDraft(draft, file, original);
+      }
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : t("ai.failed"));
     } finally {
@@ -121,23 +146,22 @@ function AiForm({ providers, context, onDraft, close }: Props & { close: () => v
           onChange={e => setInput(e.currentTarget.value)} />
       </label>
       <input type="file" hidden ref={picker} accept={Array.from(formats.keys()).join(",")}
-        onChange={e => {
-          const selected = e.currentTarget.files?.[0];
-          e.currentTarget.value = "";
-          if (!selected) return;
-          setFile(selected);
-          setError("");
-        }} />
+        onChange={e => choose(e.currentTarget)} />
+      {Platform.isMobile && <input type="file" hidden ref={camera} capture="environment"
+        accept="image/jpeg,image/png,image/webp" onChange={e => choose(e.currentTarget)} />}
       <div className="accounting-ai-file">
-        {file ? <><span>{file.name}</span><button disabled={busy} onClick={() => setFile(undefined)}>{t("ai.remove")}</button></>
-          : <button disabled={busy} onClick={() => picker.current?.click()}>{t("ai.attach")}</button>}
+        {file || original ? <><span>{original?.path ?? file?.name}</span><button disabled={busy} onClick={() => { setOriginal(undefined); setFile(undefined); }}>{t("ai.remove")}</button></>
+          : <>
+            <button disabled={busy} onClick={() => picker.current?.click()}>{t("ai.attach")}</button>
+            {Platform.isMobile && <button disabled={busy} onClick={() => camera.current?.click()}>{t("receipt.camera")}</button>}
+          </>}
       </div>
-      <small>{t("ai.formats")}</small>
+      <small>{t("ai.formats")} {file && t("receipt.save")}</small>
       <p>{t("ai.privacy")}</p>
       {error && <div role="alert">{error}</div>}
       <div className="accounting-ai-actions">
         <button onClick={close}>{t("cancel")}</button>
-        <button className="mod-cta" disabled={busy || !model || (!file && !input.trim())} onClick={() => void generate()}>
+        <button className="mod-cta" disabled={busy || !model || (!file && !original && !input.trim())} onClick={() => void generate()}>
           {busy ? t("ai.generating") : t("ai.generate")}
         </button>
       </div>

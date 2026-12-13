@@ -451,7 +451,7 @@
   align-items: center;
   text-align: left;
 }
-.accounting-recent-txn-item + .accounting-recent-txn-item,
+.accounting-recent-row + .accounting-recent-row,
 .accounting-account-item + .accounting-account-item, .accounting-balance-item + .accounting-balance-item {
   border-top: 1px solid var(--ac-border);
 }
@@ -619,6 +619,8 @@
 .accounting-dialog-body .accounting-form { margin: 0; }
 .accounting-dialog-footer { justify-content: flex-end; border-top: 1px solid var(--ac-border); }
 .accounting-import-preview { overflow: auto; max-height: 48vh; }
+.accounting-import-preview td:nth-child(2),
+.accounting-import-preview td:last-child small { white-space: nowrap; }
 .accounting-import-preview select { font-size: 12px; padding: 5px; min-width: 120px; }
 .accounting-import-row-disabled { opacity: .5; }
 .accounting-autocomplete-wrapper, .accounting-hover-target, .accounting-diagnostics { position: relative; }
@@ -746,7 +748,7 @@
 }
 .accounting-guide {
   display: grid;
-  grid-template-columns: 215px minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   flex: 1;
   background: var(--ac-surface);
@@ -774,14 +776,14 @@
 }
 .accounting-guide nav button {
   width: 100%;
-  padding: 10px 12px;
+  padding: 8px 12px;
   gap: 12px;
   justify-content: start;
   text-align: start;
   margin-bottom: 3px;
   font-size: 14px;
 }
-.accounting-guide nav button span { font-size: 12px; color: var(--ac-muted); }
+.accounting-guide nav button span { flex: none; font-size: 12px; color: var(--ac-muted); }
 .accounting-guide nav button:hover { background: var(--ac-soft); }
 .accounting-guide nav button[aria-current] {
   background: color-mix(in srgb, var(--ac-accent) 11%, transparent);
@@ -874,7 +876,7 @@
 }
 .accounting-ai select { padding-inline-end: 32px; }
 .accounting-ai textarea { resize: vertical; }
-.accounting-ai-file, .accounting-ai-actions { display: flex; align-items: center; gap: 10px; }
+.accounting-ai-file, .accounting-ai-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .accounting-ai-file span { overflow-wrap: anywhere; }
 .accounting-ai small, .accounting-ai p {
   color: var(--text-muted);
@@ -912,3 +914,24 @@
   .accounting-ai-actions button { padding-inline: 10px; }
   .accounting-ai p { padding: 8px 10px; }
 }
+
+.accounting-recent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-right: 5px; }
+.accounting-recent-row .accounting-recent-txn-item { padding-right: 4px; }
+.accounting-recurring { margin-block: 10px; border: 1px solid var(--ac-border); border-radius: 9px; padding: 9px; }
+.accounting-recurring summary { cursor: pointer; font-weight: 550; }
+.accounting-recurring input { margin-block: 8px; max-width: 100%; }
+.accounting-recurring .accounting-link, .accounting-main .accounting-document {
+  display: block; white-space: normal; text-align: start; overflow-wrap: anywhere;
+}
+.accounting-remember, .accounting-embed > small { display: block; font-size: 12px; color: var(--ac-muted); }
+.accounting-receipt { background: var(--ac-soft); padding: 7px; border-radius: 6px; }
+.accounting-main .accounting-link { color: var(--ac-accent); }
+.accounting-main .accounting-negative .accounting-link { color: inherit; }
+.accounting-main .accounting-link:hover { text-decoration: underline; }
+.accounting-filters .accounting-btn[aria-pressed="true"] {
+  color: var(--ac-accent); border-color: currentColor; background: color-mix(in srgb, var(--ac-accent) 8%, transparent);
+}
+.accounting-comparison :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; }
+.accounting-comparison tfoot { font-weight: 650; }
+.accounting-embed { container: reports / inline-size; border-radius: 12px; padding: 14px; }
+.accounting-embed > small { margin-bottom: 10px; }

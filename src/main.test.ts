@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { App, PluginManifest, TFile } from "obsidian";
-import type { LedgerSession } from "./session";
-import { updateTransaction } from "./core/ledger";
+import { LedgerSession } from "./session";
+import { removeTransaction, updateTransaction } from "./core/ledger";
 import AccountingPlugin from "./main";
 
 const host = vi.hoisted(() => ({
@@ -26,13 +26,14 @@ vi.mock("obsidian", () => ({
     registerView = host.registerView;
     loadData = async () => ({});
     registerExtensions() {}
+    registerMarkdownCodeBlockProcessor() {}
     addCommand = host.addCommand;
     addRibbonIcon = host.addRibbonIcon;
     registerEvent() {}
     addSettingTab() {}
   },
   Platform: host.platform,
-  ItemView: class {},
+  MarkdownRenderChild: class {}, ItemView: class {},
   FileView: class {
     app = { vault: host.vault, workspace: host.workspace };
     addAction() {}
@@ -169,4 +170,66 @@ it("restores a sidebar target without a report and ignores deferred state after 
   await plugin.restoreTarget(file.path);
   expect(plugin.sidebarState().selected).toBe(other);
   expect(host.vault.read).toHaveBeenCalledTimes(1);
+});
+
+it("validates the ledger and date in note reports", async () => {
+  const { parseBlock } = await import("./ui/ReportBlock");
+  expect(parseBlock("ledger: books/2026.bean\nreport: income-statement\nmonth: 2026-02")).toEqual({
+    path: "books/2026.bean", report: "income-statement", month: "2026-02",
+  });
+  for (const invalid of ["ledger: ../2026.bean", "ledger: .obsidian/config.bean", "ledger: x.md",
+    "ledger: x.bean\nmonth: 2026-13", "ledger: x.bean\nreport: unknown", "ledger: x.bean\nledger: y.bean"]) {
+    expect(parseBlock(invalid)).toBeUndefined();
+  }
+});
+
+it("stores receipts beside the ledger without overwriting an existing file", async () => {
+  const { saveReceipt } = await import("./receipts");
+  const createBinary = vi.fn(async (path: string) => ({ path }));
+  const createFolder = vi.fn();
+  const vault = {
+    createBinary, createFolder,
+    getAbstractFileByPath: (path: string) => path.endsWith("100.pdf") ? {} : null,
+  } as unknown as App["vault"];
+  const file = new File(["receipt"], "receipt.pdf", { type: "application/pdf" });
+  const ledger = { path: "books/2026.bean" } as TFile;
+  const txn = {
+    date: "2026-02-03", flag: "*" as const, narration: "", payee: "A/B", tags: [], links: [],
+    postings: [{ account: "Expenses:Books", amount: 100, currency: "JPY" }, { account: "Assets:Cash", amount: -100, currency: "JPY" }],
+  };
+  expect((await saveReceipt(vault, ledger, txn, file)).path).toBe("books/receipts/2026/02/2026-02-03_A_B_100 (2).pdf");
+  expect(createFolder).toHaveBeenCalledWith("books/receipts/2026/02");
+  await expect(saveReceipt(vault, ledger, txn, new File([], "bad.pdf", { type: file.type }))).rejects.toThrow();
+  expect(createBinary).toHaveBeenCalledTimes(1);
+});
+
+it("keeps an unrelated sidebar edit valid after completing or deleting a journal entry", async () => {
+  let text = `2026-02-01 ! "Pending"
+  Expenses:Books  100 JPY
+  Assets:Cash
+2026-01-01 * "Editing"
+  Expenses:Books  50 JPY
+  Assets:Cash
+`;
+  host.vault.read.mockImplementation(async () => text);
+  host.vault.process.mockImplementation(async (_file, change: (source: string) => string) => { text = change(text); });
+  const session = new LedgerSession({ path: "books.bean" } as TFile, 1, host.vault as unknown as App["vault"]);
+  await session.refresh();
+  const before = session.snapshot().doc!;
+  const [pending, editing] = before.ledger.transactions;
+  expect(await session.save(before, updateTransaction(before.ledger, pending.id, { flag: "*" }), 0)).toBe(true);
+  const completed = session.snapshot().doc!;
+  expect(completed.ledger.transactions.map(t => t.id)).toContain(editing.id);
+  expect(completed.ledger.transactions.map(t => t.id)).not.toContain(pending.id);
+  expect(await session.save(completed, updateTransaction(completed.ledger, editing.id, { narration: "Updated" }), 0)).toBe(true);
+  expect(text).toContain('2026-02-01 * "Pending"');
+  expect(text).toContain('2026-01-01 * "Updated"');
+
+  const updated = session.snapshot().doc!;
+  const [first, second] = updated.ledger.transactions;
+  expect(await session.save(updated, removeTransaction(updated.ledger, first.id), 0)).toBe(true);
+  expect(session.snapshot().doc!.ledger.transactions.map(t => t.id)).toEqual([second.id]);
+  text += "; external modification\n";
+  await session.refresh();
+  expect(session.snapshot().doc!.ledger.transactions[0].id).not.toBe(second.id);
 });

@@ -4,11 +4,13 @@
 
 import * as React from "preact/compat";
 import { t, tAccount, getLanguage } from "../i18n";
-import { useDisplayDate, useStore } from "../store";
-import { ReportType, LedgerData, AccountBalance } from "../types";
+import { LedgerContext, LedgerStore, useDisplayDate, useStore } from "../store";
+import { ReportType, LedgerData, AccountBalance, Transaction } from "../types";
 import { notifyError } from "./notice";
 import { getTxnMeta } from "../core/metadata";
-import { removeTransaction } from "../core/ledger";
+import { Comparison } from "./Comparison";
+import { matchesMarker, monthRange } from "../core/workflows";
+import { removeTransaction, updateTransaction } from "../core/ledger";
 import { formatNum, currencyLabel, localDate } from "../format";
 
 import {
@@ -23,13 +25,15 @@ import {
 } from "../core/reports";
 
 import { generateConsumptionTaxReport, ConsumptionTaxReport } from "../core/tax";
-import { getLedgerYear, getFiscalYearRange } from "../core/fiscal";
+import { getFiscalYear, getLedgerYear, getFiscalYearRange } from "../core/fiscal";
 import { DashboardView } from "./DashboardView";
 import { Icon } from "./Icon";
 import { HoverTooltip } from "./HoverTooltip";
 
 export function MainView() {
-  const { ledger, activeReport, settings, filterDateFrom, filterDateTo, filterAccount, filterQuery, setState, fileName } = useStore();
+  const store = useStore();
+  const { ledger, pendingOnly, activeReport, settings, filterDateFrom, filterDateTo, filterAccount, filterQuery, setState, fileName } = store;
+  const transactions = activeReport === "journal" ? filteredJournal(store) : [];
   const lang = getLanguage();
   const currency = settings.defaultCurrency;
   const today = localDate();
@@ -40,12 +44,20 @@ export function MainView() {
     { key: "journal", label: t("report.journal") },
     { key: "balance_sheet", label: t("report.balanceSheet") },
     { key: "income_statement", label: t("report.incomeStatement") },
+    { key: "comparison", label: t("report.comparison") },
     { key: "trial_balance", label: t("report.trialBalance") },
     { key: "consumption_tax", label: t("report.consumptionTax") },
     { key: "general_ledger", label: t("report.generalLedger") },
     { key: "subsidiary_ledger", label: t("report.subsidiaryLedger") },
   ];
 
+  const year = getFiscalYear(today, settings.fiscalYearStartMonth);
+  const presets = [
+    ["thisMonth", monthRange(today.slice(0, 7))],
+    ["lastMonth", monthRange(today.slice(0, 7), -1)],
+    ["thisYear", getFiscalYearRange(year, settings.fiscalYearStartMonth)],
+    ["lastYear", getFiscalYearRange(year - 1, settings.fiscalYearStartMonth)],
+  ] as const;
   const fy = getFiscalYearRange(fiscalYear, settings.fiscalYearStartMonth);
   const fiscalPeriod = activeReport === "dashboard" || activeReport === "general_ledger";
   const asOf = activeReport === "balance_sheet" || activeReport === "trial_balance";
@@ -77,7 +89,7 @@ export function MainView() {
         >
           {tabs.map(tab => <option key={tab.key} value={tab.key}>{tab.label}</option>)}
         </select>
-        <div className="accounting-period">
+        {activeReport !== "comparison" && <div className="accounting-period">
           <Icon name="calendar" />
           {!asOf && (
             <>
@@ -94,8 +106,15 @@ export function MainView() {
               <Icon name="reset" size={14} />
             </button>
           )}
-        </div>
+        </div>}
       </div>
+      {activeReport !== "comparison" && <div className="accounting-filters accounting-presets">
+        {presets.map(([key, range]) => <button className="accounting-btn accounting-btn-sm" key={key}
+          aria-pressed={filterDateTo === range.end && (asOf || filterDateFrom === range.start)}
+          onClick={() => setState({ filterDateFrom: asOf ? "" : range.start, filterDateTo: range.end })}>
+          {t("period." + key)}
+        </button>)}
+      </div>}
       {journal && (
         <div className="accounting-filters">
           <label className="accounting-search">
@@ -103,6 +122,10 @@ export function MainView() {
             <input type="search" value={filterQuery} aria-label={t("search")}
               onChange={(e) => setState({ filterQuery: e.currentTarget.value })} placeholder={t("search")} />
           </label>
+          <button className="accounting-btn" aria-pressed={!!pendingOnly}
+            onClick={() => setState({ pendingOnly: !pendingOnly })}>
+            {t("txn.flag.incomplete")} ({transactions.filter(txn => txn.flag === "!").length})
+          </button>
           {filterAccount && (
             <button className="accounting-btn" onClick={() => setState({ filterAccount: "" })}>
               {tAccount(filterAccount)} ×
@@ -112,11 +135,12 @@ export function MainView() {
       )}
 
       <div className="accounting-report-content">
+        {activeReport === "comparison" && <Comparison initialMonth={(filterDateTo || (today >= fy.start && today <= fy.end ? today : fy.end)).slice(0, 7)} />}
         {activeReport === "dashboard" && (
           <DashboardView ledger={ledger} dateFrom={dateFrom} dateTo={dateTo}
             currency={currency} decimals={settings.decimalPlaces} />
         )}
-        {activeReport === "journal" && <JournalView ledger={ledger} />}
+        {activeReport === "journal" && <JournalView ledger={ledger} transactions={transactions} />}
         {activeReport === "balance_sheet" && (
           <BalanceSheetView
             report={generateBalanceSheet(ledger, dateTo, currency)}
@@ -192,12 +216,10 @@ function DateFilter({ label, value, fallback, onChange }: {
 }
 
 /** Journal (transaction list) view */
-function JournalView({ ledger }: { ledger: LedgerData }) {
-  const displayDate = useDisplayDate();
-  const store = useStore();
-  const { filterDateFrom, filterDateTo, filterQuery, filterAccount, settings, saveLedger, setState } = store;
+function filteredJournal(store: LedgerStore) {
+  const { filterDateFrom, filterDateTo, filterQuery, filterAccount } = store;
 
-  let txns = [...ledger.transactions];
+  let txns = store.ledger.transactions;
 
   // Apply filters
   if (filterDateFrom) {
@@ -207,10 +229,10 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
     txns = txns.filter((t) => t.date <= filterDateTo);
   }
   if (filterQuery) {
-    const q = filterQuery.toLowerCase();
+    const q = filterQuery.trim().toLowerCase();
     txns = txns.filter(
       (t) =>
-        t.narration.toLowerCase().includes(q) ||
+        matchesMarker(t, q) || t.narration.toLowerCase().includes(q) ||
         (t.payee && t.payee.toLowerCase().includes(q)) ||
         getTxnMeta(t.metadata, "note").toLowerCase().includes(q) ||
         getTxnMeta(t.metadata, "document").toLowerCase().includes(q) ||
@@ -220,6 +242,15 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
   if (filterAccount) {
     txns = txns.filter((t) => t.postings.some((p) => p.account.includes(filterAccount)));
   }
+
+  return txns;
+}
+
+function JournalView({ ledger, transactions }: { ledger: LedgerData; transactions: Transaction[] }) {
+  const displayDate = useDisplayDate();
+  const store = useStore();
+  const { settings, saveLedger, setState } = store;
+  const txns = transactions.filter(txn => !store.pendingOnly || txn.flag === "!");
 
   // Sort by date descending
   txns.sort((a, b) => b.date.localeCompare(a.date));
@@ -251,6 +282,12 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
             </span>
             {txn.payee && <span className="accounting-txn-payee">{txn.payee}</span>}
             <span className="accounting-txn-narration">{txn.narration}</span>
+            {txn.flag === "!" && !txn.generatedPad && <button className="accounting-btn accounting-btn-sm"
+              onClick={() => void saveLedger(updateTransaction(ledger, txn.id, { flag: "*" })).catch(notifyError)}>
+              {t("txn.confirm")}
+            </button>}
+            <button className="accounting-icon-btn" aria-label={t("txn.copy")} title={t("txn.copy")}
+              disabled={txn.generatedPad} onClick={() => setState({ copyTxnId: txn.id })}><Icon name="copy" /></button>
             <button
               className="accounting-icon-btn" aria-label={t("edit")}
               disabled={txn.generatedPad}
@@ -289,15 +326,16 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
           {(txn.tags.length > 0 || txn.links.length > 0) && (
             <div className="accounting-txn-tags">
               {txn.tags.map((tag) => (
-                <span key={"#" + tag} className="accounting-tag">#{tag}</span>
+                <button key={"#" + tag} className="accounting-tag" onClick={() => setState({ filterQuery: "#" + tag })}>#{tag}</button>
               ))}
-              {txn.links.map(link => <span key={"^" + link} className="accounting-tag">^{link}</span>)}
+              {txn.links.map(link => <button key={"^" + link} className="accounting-tag" onClick={() => setState({ filterQuery: "^" + link })}>^{link}</button>)}
             </div>
           )}
           {(note || document) && (
             <div className="accounting-txn-metadata">
               {note && <div className="accounting-txn-meta-line">{t("txn.note")}: {note}</div>}
-              {document && <div className="accounting-txn-meta-line">{t("txn.document")}: {document}</div>}
+              {document && <div className="accounting-txn-meta-line">{t("txn.document")}: <button className="accounting-link accounting-document"
+                onClick={() => void store.openDocument(document).catch(notifyError)}>{document}</button></div>}
             </div>
           )}
         </div>
@@ -308,7 +346,7 @@ function JournalView({ ledger }: { ledger: LedgerData }) {
 }
 
 /** Balance sheet view */
-function BalanceSheetView({ report, decimals }: { report: BalanceSheetReport; decimals: number }) {
+export function BalanceSheetView({ report, decimals }: { report: BalanceSheetReport; decimals: number }) {
   return (
     <div className="accounting-report">
       <div className="accounting-report-section">
@@ -342,7 +380,7 @@ function BalanceSheetView({ report, decimals }: { report: BalanceSheetReport; de
 }
 
 /** Income statement view */
-function IncomeStatementView({ report, decimals }: { report: IncomeStatementReport; decimals: number }) {
+export function IncomeStatementView({ report, decimals }: { report: IncomeStatementReport; decimals: number }) {
   return (
     <div className="accounting-report">
       <div className="accounting-report-section">
@@ -374,7 +412,7 @@ function IncomeStatementView({ report, decimals }: { report: IncomeStatementRepo
 }
 
 /** Trial balance view */
-function TrialBalanceView({ report, decimals }: { report: TrialBalanceReport; decimals: number }) {
+export function TrialBalanceView({ report, decimals }: { report: TrialBalanceReport; decimals: number }) {
   return (
     <div className="accounting-report">
       <div className="accounting-table-wrap">
@@ -390,12 +428,9 @@ function TrialBalanceView({ report, decimals }: { report: TrialBalanceReport; de
             {report.entries.map((entry) => (
               <tr key={entry.account}>
                 <td>{tAccount(entry.account)}</td>
-                <td style={{ textAlign: "right" }}>
-                  {entry.debit > 0 ? formatNum(entry.debit, decimals) : ""}
-                </td>
-                <td style={{ textAlign: "right" }}>
-                  {entry.credit > 0 ? formatNum(entry.credit, decimals) : ""}
-                </td>
+                {[entry.debit, entry.credit].map((amount, i) => <td key={i} style={{ textAlign: "right" }}>
+                  {amount > 0 && <DetailAmount account={entry.account} text={formatNum(amount, decimals)} />}
+                </td>)}
               </tr>
             ))}
           </tbody>
@@ -417,6 +452,18 @@ function TrialBalanceView({ report, decimals }: { report: TrialBalanceReport; de
 }
 
 /** Shared component for account balance lists */
+function DetailAmount({ account, text }: { account: string; text: string }) {
+  const store = React.useContext(LedgerContext);
+  if (!store) return <span>{text}</span>;
+  return <button className="accounting-link" title={tAccount(account) + " · " + t("report.generalLedger")}
+    onClick={() => store.setState({
+      activeReport: "general_ledger", filterAccount: account,
+      filterDateFrom: store.activeReport === "income_statement" ? store.filterDateFrom || "1970-01-01" :
+        store.ledger.transactions.reduce((date, txn) => txn.date < date ? txn.date : date, store.filterDateTo || localDate()),
+      filterDateTo: store.filterDateTo || localDate(),
+    })}>{text}</button>;
+}
+
 function AccountBalanceList({
   balances,
   currencyCode,
@@ -437,7 +484,7 @@ function AccountBalanceList({
           <div key={ab.account} className="accounting-balance-row">
             <span className="accounting-balance-account">{tAccount(ab.account)}</span>
             <span className={`accounting-balance-amount ${display < 0 ? "accounting-negative" : ""}`}>
-              {formatNum(display, decimals)} {currencyLabel(currencyCode)}
+              <DetailAmount account={ab.account} text={formatNum(display, decimals) + " " + currencyLabel(currencyCode)} />
             </span>
           </div>
         );

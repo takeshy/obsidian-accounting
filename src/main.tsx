@@ -4,6 +4,9 @@ import {
   App, FileView, FuzzySuggestModal, getLanguage, ItemView, Modal, normalizePath, Platform,
   Notice, Plugin, PluginSettingTab, Setting, type SettingDefinitionItem, TFile, TFolder, type ViewStateResult, WorkspaceLeaf,
 } from "obsidian";
+import { receiptMime, saveReceipt } from "./receipts";
+import { BankRule, mergeRules } from "./core/suggestions";
+import { ReportBlock } from "./ui/ReportBlock";
 import { AiProviders } from "./ai/providers";
 import { createFiscalLedger, getFiscalYear, getFiscalYearFileName } from "./core/fiscal";
 import { localDate } from "./format";
@@ -13,7 +16,7 @@ import { GuideModal } from "./guide/GuideModal";
 import { setLanguage, t } from "./i18n";
 import { LedgerSession, type LedgerDocument } from "./session";
 import { LedgerContext, StoreState } from "./store";
-import { AccountingSettings, DEFAULT_SETTINGS, JournalTemplate, LedgerData } from "./types";
+import { AccountingSettings, DEFAULT_SETTINGS, JournalTemplate, LedgerData, Transaction } from "./types";
 import { LedgerPanel } from "./ui/LedgerPanel";
 import { Icon } from "./ui/Icon";
 import { MainView } from "./ui/MainView";
@@ -28,6 +31,8 @@ const label = (en: string, ja: string) => getLanguage().startsWith("ja") ? ja : 
 interface Preferences {
   accountingSettings: AccountingSettings;
   journalTemplates: JournalTemplate[];
+  lastModel?: string;
+  bankRules: BankRule[];
 }
 
 class LedgerPicker extends FuzzySuggestModal<TFile> {
@@ -54,7 +59,8 @@ export default class AccountingPlugin extends Plugin {
     get: async (key: string) => this.preferences[key as keyof Preferences],
     set: (key: string, value: unknown) => {
       const write = this.writes.then(async () => {
-        const next = { ...this.preferences, [key]: value };
+        const next = { ...this.preferences, [key]: key === "bankRules"
+          ? mergeRules(this.preferences.bankRules, value as BankRule[]) : value };
         if (key === "accountingSettings" && next.accountingSettings.directory) validatePath(next.accountingSettings.directory);
         await this.saveData(next);
         this.preferences = next;
@@ -69,9 +75,14 @@ export default class AccountingPlugin extends Plugin {
     const data = await this.loadData() as Partial<Preferences> | null;
     this.preferences = {
       accountingSettings: { ...DEFAULT_SETTINGS, ...data?.accountingSettings },
+      lastModel: data?.lastModel,
+      bankRules: data?.bankRules ?? [],
       journalTemplates: data?.journalTemplates ?? getDefaultTemplates(),
     };
     this.ai.connect(this);
+    this.registerMarkdownCodeBlockProcessor("accounting", (source, el, ctx) => {
+      ctx.addChild(new ReportBlock(el, this.app.vault, source, this.snapshot, this.subscribe));
+    });
     const panelTitle = label("Open bookkeeping panel", "帳簿管理を開く");
     this.registerView(VIEW, leaf => new LedgerView(leaf, this));
     if (!Platform.isMobile) {
@@ -114,6 +125,20 @@ export default class AccountingPlugin extends Plugin {
       else this.createDialog();
     });
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
+      if (file instanceof TFile && receiptMime(file.extension) && this.ai.snapshot().length) {
+        menu.addItem(item => item.setTitle(t("receipt.menu")).setIcon("receipt").onClick(() => {
+          const start = async (ledger: TFile) => {
+            if (!this.selected || this.selected.file !== ledger) await this.open(ledger);
+            const session = this.sessions.get(ledger);
+            if (!session) throw new Error(t("file.changed"));
+            if (!session.snapshot().doc) await session.refresh();
+            session.setUI({ receipt: file });
+            if (!Platform.isMobile) this.showSidebar();
+          };
+          if (this.selected) void start(this.selected.file).catch(notifyError);
+          else new LedgerPicker(this.app, ledger => { void start(ledger).catch(notifyError); }).open();
+        }));
+      }
       if (file instanceof TFile && extensions.includes(file.extension.toLowerCase())) {
         menu.addItem(item => item.setTitle(label("Open in Accounting", "会計帳簿として開く")).setIcon("book-open").onClick(() => this.open(file).catch(notifyError)));
       }
@@ -385,16 +410,26 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
   const [pane, setPane] = React.useState<"entry" | "reports">("reports");
   const parent = file.parent?.isRoot() ? "" : (file.parent?.path ?? "");
   const sibling = (name: string) => parent ? `${parent}/${name}` : name;
+  React.useEffect(() => {
+    if (mode === "combined" && ui.receipt) setPane("entry");
+  }, [mode, ui.receipt]);
   const store = {
+    path: file.path,
+    vault: plugin.app.vault,
+    async openDocument(path: string) {
+      const target = plugin.app.vault.getFileByPath(validatePath(path));
+      if (!target) throw new Error(t("receipt.missing"));
+      await plugin.app.workspace.getLeaf("tab").openFile(target);
+    },
     confirm: (message: string) => confirmAction(plugin.app, message),
     activeReport: "dashboard" as const, filterAccount: "", filterQuery: "", filterDateFrom: "", filterDateTo: "", editingTxnId: null,
     ...ui, ledger: doc.ledger, fileName: file.name, settings: { ...prefs.accountingSettings, defaultCurrency: doc.ledger.options.operating_currency || prefs.accountingSettings.defaultCurrency }, templates: prefs.journalTemplates,
     setState: (partial: Partial<StoreState>) => {
       session.setUI(partial);
       if (mode === "combined") {
-        if (partial.editingTxnId) setPane("entry");
+        if (partial.editingTxnId || partial.copyTxnId) setPane("entry");
         if (partial.activeReport) setPane("reports");
-      } else if (mode === "report" && partial.editingTxnId) {
+      } else if (mode === "report" && (partial.editingTxnId || partial.copyTxnId)) {
         plugin.select(session);
         plugin.showSidebar();
       } else if (mode === "entry" && partial.activeReport) {
@@ -404,6 +439,9 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
     saveLedger: (next: LedgerData) => session.save(doc, next, plugin.snapshot().accountingSettings.decimalPlaces),
   };
   const api = {
+    lastModel: prefs.lastModel,
+    bankRules: prefs.bankRules.filter(rule => rule.ledger === file.path),
+    saveReceipt: (txn: Omit<Transaction, "id">, receipt: File) => saveReceipt(plugin.app.vault, file, txn, receipt),
     app: plugin.app, aiProviders, storage: plugin.storage, openGuide: plugin.openGuide, openLedger: () => plugin.pick(),
     async createYear(year: number, ledger: LedgerData) {
       try { await plugin.open(await plugin.create(sibling(`${year}.beancount`), format(ledger, prefs.accountingSettings.decimalPlaces))); }

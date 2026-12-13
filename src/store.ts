@@ -1,3 +1,4 @@
+import type { TFile, Vault } from "obsidian";
 import * as React from "preact/compat";
 import { LedgerData, ReportType, AccountingSettings, JournalTemplate } from "./types";
 
@@ -11,10 +12,16 @@ export interface StoreState {
   filterAccount: string;
   filterQuery: string;
   editingTxnId: string | null;
+  copyTxnId?: string | null;
+  receipt?: TFile;
+  pendingOnly?: boolean;
   templates: JournalTemplate[];
 }
 export interface LedgerStore extends StoreState {
   setState: (partial: Partial<StoreState>) => void;
+  openDocument(path: string): Promise<void>;
+  path: string;
+  vault: Vault;
   confirm(message: string): Promise<boolean>;
   saveLedger: (ledger: LedgerData) => Promise<boolean>;
 }
