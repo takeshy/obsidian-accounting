@@ -32,6 +32,7 @@ interface Preferences {
   accountingSettings: AccountingSettings;
   journalTemplates: JournalTemplate[];
   lastModel?: string;
+  moveAttachments: boolean;
   bankRules: BankRule[];
 }
 
@@ -76,6 +77,7 @@ export default class AccountingPlugin extends Plugin {
     this.preferences = {
       accountingSettings: { ...DEFAULT_SETTINGS, ...data?.accountingSettings },
       lastModel: data?.lastModel,
+      moveAttachments: data?.moveAttachments !== false,
       bankRules: data?.bankRules ?? [],
       journalTemplates: data?.journalTemplates ?? getDefaultTemplates(),
     };
@@ -440,6 +442,7 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
   };
   const api = {
     lastModel: prefs.lastModel,
+    moveAttachments: prefs.moveAttachments,
     bankRules: prefs.bankRules.filter(rule => rule.ledger === file.path),
     saveReceipt: (txn: Omit<Transaction, "id">, receipt: File) => saveReceipt(plugin.app.vault, file, txn, receipt),
     app: plugin.app, aiProviders, storage: plugin.storage, openGuide: plugin.openGuide, openLedger: () => plugin.pick(),

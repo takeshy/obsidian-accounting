@@ -78,7 +78,8 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "「新規取引」で日付を 6 月 12 日、取引先を「文具店」、摘要を「ノートとペン」にします。",
         "借方は増えた費用の「消耗品費」、貸方は減った資産の「現金」を選び、両方に 1200 と入力します。",
-        "必要に応じて #office ^order-12 のようにタグとリンクをスペースで区切り、メモや領収書のパスを入力します。",
+        "必要に応じて #office ^order-12 のようにタグとリンクをスペースで区切り、メモを入力します。",
+        "「Vaultから選択」で選んだファイルは保存時に移動します。移動のチェックは初回オンで、次回から前回の選択を引き継ぎます。オフなら元の場所を参照します。「アップロード」は端末からコピーします。2026.beancount の6月分は 2026-receipts/06/ に入ります。",
         "金額が空欄の行で「差額を入力」を押すと、同じ通貨の残額が入ります。",
         "借方と貸方の合計を確認し、「保存」を押します。",
       ],
@@ -90,7 +91,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "同じ Vault で LLM Hub か Gemini Helper を有効にし、モデルを設定します。モバイルでは Gemini Helper を使います。帳簿管理の「AIで入力・領収書の読み取り」を押します。",
         "モデルを選び、取引を1件入力します。領収書なら「領収書を添付」で画像か PDF を選び、必要に応じて支払方法を補います。",
-        "前回のモデルが利用可能なら自動で選択されます。端末の領収書は仕訳保存時に帳簿の隣の receipts フォルダへコピーします。Vault の画像や PDF のファイルメニューから始めると元のファイルを参照します。",
+        "前回のモデルが利用可能なら自動で選択されます。端末の領収書は仕訳保存時に帳簿別・取引月別のフォルダへコピーします。Vault の画像や PDF のファイルメニューから始めると元のファイルを参照します。",
         "送信内容を確認し、「送信して仕訳案を作成」を押します。日付、金額、科目、税区分を確認・修正してから「保存」を押します。",
       ],
       tip: "入力文、選択したファイル、勘定科目名、日付、通貨を選択したモデルに送信します。画像・PDF の対応はモデルによって異なります。通常の仕訳入力は AI プラグインなしでも使えます。",
@@ -237,7 +238,8 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "Click New Transaction. Choose June 12, enter Pine Stationery as the payee and Notebook and pens as the narration.",
         "Debit Supplies / Consumables for the expense and credit Cash for the money spent. Enter 1200 on each side.",
-        "Optionally enter space-separated tags and links such as #office ^order-12, a memo or a path to a receipt.",
+        "Optionally enter space-separated tags and links such as #office ^order-12 and a memo.",
+        "Choose from vault lets you move the file on save. The checkbox starts checked and remembers your last choice. Uncheck it to link the original in place. Upload copies a device file when you save. For example, June receipts for 2026.beancount go in 2026-receipts/06/.",
         "Use Fill difference on a blank amount to enter the remainder in that currency.",
         "Check that debits and credits match, then click Save.",
       ],
@@ -249,7 +251,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "Enable LLM Hub or Gemini Helper in this vault and configure a model. On mobile, use Gemini Helper. Click AI entry & receipts in the bookkeeping pane.",
         "Choose a model. Describe one transaction or click Attach receipt to select an image or PDF. Add details such as the payment method if needed.",
-        "The previous model is preselected when available. Saving copies device receipts into receipts beside the ledger. Start from the file menu of a vault image or PDF to link the original.",
+        "The previous model is preselected when available. Saving copies device receipts into the same folder as Upload. Start from the file menu of a vault image or PDF to link the original.",
         "Review what will be sent and click Send and draft. Check the date, amounts, accounts and tax categories, make any corrections and click Save.",
       ],
       tip: "Your text, selected file, account names, dates and currency go to the selected model. Image and PDF support depends on the model. Manual entry works without an AI plugin.",

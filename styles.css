@@ -929,7 +929,17 @@
   display: block; white-space: normal; text-align: start; overflow-wrap: anywhere;
 }
 .accounting-remember, .accounting-embed > small { display: block; font-size: 12px; color: var(--ac-muted); }
-.accounting-receipt { background: var(--ac-soft); padding: 7px; border-radius: 6px; }
+.accounting-attachment { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 7px; }
+.accounting-attachment > span { font-size: 12px; font-weight: 550; color: var(--ac-muted); }
+.accounting-attachment small { display: block; color: var(--ac-muted); font-size: 11px; }
+.accounting-attachment .accounting-actions { margin: 0; }
+.accounting-attachment .accounting-actions button { flex: 1 0 auto; max-width: 100%; white-space: normal; }
+.accounting-attachment input[hidden] { display: none; }
+.accounting-receipt {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  overflow-wrap: anywhere; background: var(--ac-soft); padding: 7px; border-radius: 6px;
+}
+.accounting-receipt .accounting-link { flex: none; }
 .accounting-main .accounting-link { color: var(--ac-accent); }
 .accounting-main .accounting-negative .accounting-link { color: inherit; }
 .accounting-main .accounting-link:hover { text-decoration: underline; }

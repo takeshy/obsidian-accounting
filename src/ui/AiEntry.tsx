@@ -4,7 +4,7 @@ import { App, Modal, Platform, type TFile, arrayBufferToBase64 } from "obsidian"
 import { Draft, JournalContext, requestDraft } from "../ai/journal";
 import { AiProvider, Model, Receipt, providerName, usableModel } from "../ai/providers";
 import { t } from "../i18n";
-import { formats, loadReceipt } from "../receipts";
+import { formats, loadReceipt, receiptExtension } from "../receipts";
 import { notifyError } from "./notice";
 import { Icon } from "./Icon";
 
@@ -55,8 +55,7 @@ export function AiEntry(props: Props & { app: App }) {
 }
 
 async function readReceipt(file: File): Promise<Receipt> {
-  const extension = formats.get(file.type);
-  if (!extension || !file.size || file.size > 10 * 1024 * 1024) throw new Error(t("ai.fileError"));
+  const extension = receiptExtension(file);
   return {
     name: "receipt." + extension, mimeType: file.type, type: extension === "pdf" ? "pdf" : "image",
     data: arrayBufferToBase64(await file.arrayBuffer()),

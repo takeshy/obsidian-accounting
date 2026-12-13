@@ -24,6 +24,8 @@ import {
   TemplatePosting,
   TAX_CATEGORIES,
 } from "../types";
+import { savePickedReceipt, type Attachment } from "../receipts";
+import { AttachmentField } from "./AttachmentField";
 import { Icon } from "./Icon";
 import { localDate, formatNum, currencyLabel } from "../format";
 import {
@@ -54,6 +56,7 @@ interface PluginAPI {
   app: App;
   bankRules: BankRule[];
   lastModel?: string;
+  moveAttachments: boolean;
   saveReceipt(txn: Omit<Transaction, "id">, file: File): Promise<{ path: string }>;
   aiProviders?: AiProvider[];
   storage: {
@@ -81,9 +84,9 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   const [txnFlag, setTxnFlag] = React.useState<"*" | "!">("*");
   const [txnMarkers, setTxnMarkers] = React.useState("");
   const [txnNote, setTxnNote] = React.useState("");
-  const [txnDocument, setTxnDocument] = React.useState("");
+  // Existing attachments are paths. A local file is only copied on Save.
+  const [attachment, setAttachment] = React.useState<Attachment>("");
 
-  const [receipt, setReceipt] = React.useState<File>();
   const [saving, setSaving] = React.useState(false);
   const [monthly, setMonthly] = React.useState(false);
   const [occurrence, setOccurrence] = React.useState<string>();
@@ -155,7 +158,6 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
 
   function loadForm(txn: Transaction, copy: boolean, date = defaultDate, key?: string) {
     setEditingId(copy ? null : txn.id);
-    setReceipt(undefined);
     setMonthly(!copy && !!getTxnMeta(txn.metadata, scheduleKey));
     setOccurrence(key);
     setTxnDate(copy ? date : txn.date);
@@ -164,7 +166,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     setTxnFlag(txn.flag);
     setTxnMarkers([...txn.tags.map(tag => "#" + tag), ...txn.links.map(link => "^" + link)].join(" "));
     setTxnNote(getTxnMeta(txn.metadata, "note"));
-    setTxnDocument(copy ? "" : getTxnMeta(txn.metadata, "document"));
+    setAttachment(copy ? "" : getTxnMeta(txn.metadata, "document"));
 
     const debits: PostingEntry[] = [];
     const credits: PostingEntry[] = [];
@@ -277,7 +279,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
       narration: txnNarration,
       postings,
       ...markers,
-      metadata: withSchedule(mergeTransactionMetadata(original?.metadata, txnNote, txnDocument), monthly, occurrence),
+      metadata: withSchedule(original?.metadata, monthly, occurrence),
     };
 
     if (!isBalanced(txn)) {
@@ -291,22 +293,23 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     const duplicate = possibleDuplicate(ledger.transactions, txn, editingId);
     if (duplicate && !await store.confirm(tFormat("txn.duplicate", duplicate.date, duplicate.payee ?? "", duplicate.narration))) return;
 
-    let savedPath = "";
-    if (receipt) {
-      savedPath = (await api.saveReceipt(txn, receipt)).path;
-      setReceipt(undefined);
-      setTxnDocument(savedPath);
-      txn.metadata = mergeTransactionMetadata(txn.metadata, txnNote, savedPath);
-    }
-    let newLedger: LedgerData;
-    if (editingId) {
-      newLedger = updateTransaction(ledger, editingId, txn);
+    const save = (path: string) => {
+      txn.metadata = mergeTransactionMetadata(txn.metadata, txnNote, path);
+      const updated = editingId ? updateTransaction(ledger, editingId, txn) : addTransaction(ledger, txn);
+      return saveLedger(updated);
+    };
+    if (typeof attachment === "string") {
+      if (!await save(attachment)) return;
+    } else if ("move" in attachment) {
+      const others = ledger.transactions.filter(entry => entry.id !== editingId);
+      if (!await savePickedReceipt(api.app, store.path, txn.date, attachment, others, save)) return;
     } else {
-      newLedger = addTransaction(ledger, txn);
-    }
-    if (!await saveLedger(newLedger)) {
-      if (savedPath) new Notice(tFormat("receipt.retained", savedPath));
-      return;
+      const savedPath = (await api.saveReceipt(txn, attachment)).path;
+      setAttachment(savedPath);
+      if (!await save(savedPath)) {
+        new Notice(tFormat("receipt.retained", savedPath));
+        return;
+      }
     }
 
     // Reset form
@@ -314,7 +317,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     setTxnPayee("");
     setTxnNarration("");
     setTxnNote("");
-    setTxnDocument("");
+    setAttachment("");
     setDebitEntries([emptyEntry()]);
     setCreditEntries([emptyEntry()]);
     setView("main");
@@ -638,11 +641,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     setTxnPayee(payee);
     setTxnNarration(narration);
     setTxnMarkers("");
-    setReceipt(undefined);
     setMonthly(false);
     setOccurrence(undefined);
     setTxnNote("");
-    setTxnDocument("");
+    setAttachment("");
     setTxnFlag("*");
     setDebitEntries(debits.length > 0 ? debits : [emptyEntry()]);
     setCreditEntries(credits.length > 0 ? credits : [emptyEntry()]);
@@ -729,16 +731,9 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
             placeholder={t("txn.note")}
           />
 
-          <label>{t("txn.document")}</label>
-          {receipt ? <div className="accounting-receipt">
-            {receipt.name} · {t("receipt.save")}
-            <button className="accounting-link" onClick={() => setReceipt(undefined)}>{t("ai.remove")}</button>
-          </div> : <input
-            type="text"
-            value={txnDocument}
-            onChange={(e) => setTxnDocument(e.currentTarget.value)}
-            placeholder={t("txn.documentPlaceholder")}
-          />}
+          <AttachmentField app={api.app} moveDefault={api.moveAttachments}
+            rememberMove={move => { void api.storage.set("moveAttachments", move).catch(notifyError); }}
+            value={attachment} onChange={setAttachment} disabled={saving} />
           {!occurrence && !getTxnMeta(ledger.transactions.find(txn => txn.id === editingId)?.metadata, occurrenceKey) && <label>
             <input type="checkbox" checked={monthly} onChange={e => setMonthly(e.currentTarget.checked)} />
             {" "}{t("txn.monthly")}
@@ -776,10 +771,9 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <button
             className="accounting-btn"
             disabled={saving} onClick={() => {
-              setReceipt(undefined);
               setEditingId(null);
               setTxnNote("");
-              setTxnDocument("");
+              setAttachment("");
               setView("main");
             }}
           >
@@ -1072,8 +1066,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           lastModel={api.lastModel} remember={model => api.storage.set("lastModel", model)}
           onDraft={(draft, file, source) => {
             prefillForm(draft.date, draft.payee, draft.narration, draft.debit.map(draftEntry), draft.credit.map(draftEntry));
-            setReceipt(file);
-            setTxnDocument(source?.path ?? "");
+            setAttachment(source?.path ?? file ?? "");
           }} />}
       </div>
       {ledger.transactions.some(txn => getTxnMeta(txn.metadata, scheduleKey)) && (

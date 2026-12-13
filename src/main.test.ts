@@ -189,18 +189,24 @@ it("stores receipts beside the ledger without overwriting an existing file", asy
   const createFolder = vi.fn();
   const vault = {
     createBinary, createFolder,
-    getAbstractFileByPath: (path: string) => path.endsWith("100.pdf") ? {} : null,
+    getAbstractFileByPath: (path: string) => path === "books/2026-receipts/02/2026-02-03_A_B_100.pdf" ? {} : null,
   } as unknown as App["vault"];
   const file = new File(["receipt"], "receipt.pdf", { type: "application/pdf" });
-  const ledger = { path: "books/2026.bean" } as TFile;
+  const ledger = { path: "books/2026.beancount" } as TFile;
   const txn = {
     date: "2026-02-03", flag: "*" as const, narration: "", payee: "A/B", tags: [], links: [],
     postings: [{ account: "Expenses:Books", amount: 100, currency: "JPY" }, { account: "Assets:Cash", amount: -100, currency: "JPY" }],
   };
-  expect((await saveReceipt(vault, ledger, txn, file)).path).toBe("books/receipts/2026/02/2026-02-03_A_B_100 (2).pdf");
-  expect(createFolder).toHaveBeenCalledWith("books/receipts/2026/02");
+  expect((await saveReceipt(vault, ledger, txn, file)).path).toBe("books/2026-receipts/02/2026-02-03_A_B_100 (2).pdf");
+  expect(createFolder).toHaveBeenCalledWith("books/2026-receipts/02");
+  for (const [path, dir] of [
+    ["books/work.beancount", "books/work-receipts"], ["books/2026.bean", "books/2026-receipts-bean"],
+    ["books/2026.ledger", "books/2026-receipts-ledger"], ["2026.beancount", "2026-receipts"],
+  ]) {
+    expect((await saveReceipt(vault, { path } as TFile, txn, file)).path).toBe(dir + "/02/2026-02-03_A_B_100.pdf");
+  }
   await expect(saveReceipt(vault, ledger, txn, new File([], "bad.pdf", { type: file.type }))).rejects.toThrow();
-  expect(createBinary).toHaveBeenCalledTimes(1);
+  expect(createBinary).toHaveBeenCalledTimes(5);
 });
 
 it("keeps an unrelated sidebar edit valid after completing or deleting a journal entry", async () => {
@@ -232,4 +238,35 @@ it("keeps an unrelated sidebar edit valid after completing or deleting a journal
   text += "; external modification\n";
   await session.refresh();
   expect(session.snapshot().doc!.ledger.transactions[0].id).not.toBe(second.id);
+});
+
+it("moves only newly picked files, resolves collisions and rolls back failed ledger saves", async () => {
+  const { savePickedReceipt } = await import("./receipts");
+  const path = "inbox/total.v1.pdf";
+  const target = "books/2026-receipts/06/total.v1 (2).pdf";
+  const source = { path } as TFile;
+  const renameFile = vi.fn(async (file: TFile, to: string) => { file.path = to; });
+  const app = {
+    vault: {
+      getFileByPath: (key: string) => key === source.path ? source : null,
+      getAbstractFileByPath: (key: string) => key === target.replace(" (2)", "") ? {} : null,
+      createFolder: vi.fn(),
+    },
+    fileManager: { renameFile },
+  } as unknown as App;
+  const save = vi.fn(async (_path: string) => true);
+  const picked = { source, path, move: true };
+  const book = "books/2026.beancount", date = "2026-06-12";
+  expect(await savePickedReceipt(app, book, date, { ...picked, move: false }, [], save)).toBe(true);
+  expect(save).toHaveBeenCalledWith(path);
+  await expect(savePickedReceipt(app, book, date, { ...picked, source: { path } as TFile }, [], save)).rejects.toThrow();
+  expect(renameFile).not.toHaveBeenCalled();
+  save.mockResolvedValueOnce(false);
+  expect(await savePickedReceipt(app, book, date, picked, [], save)).toBe(false);
+  expect(save).toHaveBeenCalledWith(target);
+  expect(source.path).toBe(path);
+  expect(await savePickedReceipt(app, book, date, picked, [], save)).toBe(true);
+  expect(source.path).toBe(target);
+  expect(await savePickedReceipt(app, book, date, { ...picked, path: target }, [], save)).toBe(true);
+  expect(renameFile).toHaveBeenCalledTimes(3);
 });

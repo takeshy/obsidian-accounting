@@ -67,6 +67,15 @@ The second entry appears in your file as follows.
   Assets:Cash  -1,200 JPY
 ```
 
+## Transaction attachments
+
+Use **Attachment** when creating or editing a transaction to attach one file without AI.
+
+- **Choose from vault** lets you search by file name or path. **Move to the ledger’s attachment folder on save** starts checked and remembers your last choice. Uncheck it to link the file in place.
+- **Upload** selects a file on your device (JPEG, PNG, WebP or PDF up to 10 MB). Saving the transaction copies the file into a folder for that ledger and transaction month. For example, June receipts for `books/2026.beancount` go in `books/2026-receipts/06/`. A number is added if the name is taken.
+
+Moves use the same folder as uploads. Canceling before saving leaves files untouched. Editing a transaction keeps its existing attachment in place. If other ledgers also reference the file, leave the move option off.
+
 ## AI entry and receipts
 
 1. Install and enable an AI plugin in the same vault and set up a model there. No separate API key is needed in Accounting.
@@ -77,7 +86,7 @@ The second entry appears in your file as follows.
 
 [Preview AI entry](src/guide/en/ai.png)
 
-When you save the transaction, Accounting copies the selected receipt into a folder beside the ledger, for example `practice/receipts/2026/06/2026-06-12_Pine_Stationery_1200.jpg`. It adds a number if the filename already exists. Click **Remove** before saving to skip the copy. On mobile, **Take photo** requests the camera where supported.
+Receipts selected on your device use the same folder as **Upload**. Click **Remove attachment** before saving to skip the copy. On mobile, **Take photo** requests the camera where supported.
 
 For a vault image or PDF, choose **Create a transaction from this receipt** in its file menu to link the original. Check the model before sending. The last model that produced a draft is preselected if available. Click the attachment in Journal to open it. Deleting an entry keeps the file.
 
