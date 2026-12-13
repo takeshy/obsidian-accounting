@@ -3,7 +3,7 @@ import { amountFields, decimalAmount } from "../core/amount";
 import { activeOn } from "../core/ledger";
 import { getLanguage, t, tAccount } from "../i18n";
 import { Account, Posting, TAX_CATEGORIES } from "../types";
-import type { LlmHub, Receipt } from "./llmHub";
+import type { AiProvider, Receipt } from "./providers";
 
 export interface JournalContext {
   accounts: Account[];
@@ -89,7 +89,7 @@ export function parseDraft(raw: string, context: JournalContext): Draft {
   };
 }
 
-export async function requestDraft(hub: LlmHub, modelId: string, context: JournalContext, input: string,
+export async function requestDraft(hub: AiProvider, modelId: string, context: JournalContext, input: string,
   receipt: Receipt | undefined, signal: AbortSignal): Promise<Draft> {
   let response = "";
   signal.throwIfAborted();

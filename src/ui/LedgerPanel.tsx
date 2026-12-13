@@ -3,7 +3,7 @@
  */
 
 import * as React from "preact/compat";
-import type { LlmHub } from "../ai/llmHub";
+import type { AiProvider } from "../ai/providers";
 import { AiEntry } from "./AiEntry";
 import { App, Notice } from "obsidian";
 import { t, tFormat, tAccount } from "../i18n";
@@ -50,7 +50,7 @@ import { formatLedgerErrorMessage } from "../core/diagnostics";
 
 interface PluginAPI {
   app: App;
-  llmHub?: LlmHub;
+  aiProviders?: AiProvider[];
   storage: {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
@@ -1008,7 +1008,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         }}>
           <Icon name="template" size={17} />{t("template.use")}
         </button>
-        {api.llmHub && <AiEntry app={api.app} hub={api.llmHub}
+        {!!api.aiProviders?.length && <AiEntry app={api.app} providers={api.aiProviders}
           context={{ accounts: ledger.accounts, currency: settings.defaultCurrency, defaultDate, today, ...fiscalPeriod }}
           onDraft={draft => prefillForm(draft.date, draft.payee, draft.narration,
             draft.debit.map(draftEntry), draft.credit.map(draftEntry))} />}

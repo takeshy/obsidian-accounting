@@ -2,20 +2,20 @@ import * as React from "preact/compat";
 import { createRoot } from "preact/compat/client";
 import { App, Modal, Platform, arrayBufferToBase64 } from "obsidian";
 import { Draft, JournalContext, requestDraft } from "../ai/journal";
-import { LlmHub, Model, Receipt } from "../ai/llmHub";
+import { AiProvider, Model, Receipt, providerName, usableModel } from "../ai/providers";
 import { t } from "../i18n";
 import { Icon } from "./Icon";
 
 interface Props {
-  hub: LlmHub;
+  providers: AiProvider[];
   context: JournalContext;
   onDraft: (draft: Draft) => void;
 }
 
-export function AiEntry({ app, hub, context, onDraft }: Props & { app: App }) {
+export function AiEntry({ app, providers, context, onDraft }: Props & { app: App }) {
   const modal = React.useRef<Modal | null>(null);
   React.useLayoutEffect(() => () => modal.current?.close(),
-    [hub, context.accounts, context.currency, context.start, context.end]);
+    [providers, context.accounts, context.currency, context.start, context.end]);
 
   function open() {
     if (modal.current) return;
@@ -29,7 +29,7 @@ export function AiEntry({ app, hub, context, onDraft }: Props & { app: App }) {
       root.unmount();
     };
     dialog.open();
-    root.render(<AiForm hub={hub} context={context} close={() => dialog.close()} onDraft={draft => {
+    root.render(<AiForm providers={providers} context={context} close={() => dialog.close()} onDraft={draft => {
       dialog.close();
       onDraft(draft);
     }} />);
@@ -54,8 +54,10 @@ async function readReceipt(file: File): Promise<Receipt> {
   };
 }
 
-function AiForm({ hub, context, onDraft, close }: Props & { close: () => void }) {
-  const [models, setModels] = React.useState<Model[]>();
+interface Choice { provider: AiProvider; model: Model; label: string }
+
+function AiForm({ providers, context, onDraft, close }: Props & { close: () => void }) {
+  const [models, setModels] = React.useState<Choice[]>();
   const [model, setModel] = React.useState("");
   const [input, setInput] = React.useState("");
   const [file, setFile] = React.useState<File>();
@@ -65,18 +67,23 @@ function AiForm({ hub, context, onDraft, close }: Props & { close: () => void })
   const request = React.useRef<AbortController | null>(null);
   React.useLayoutEffect(() => {
     let mounted = true;
-    void hub.listModels().then(items => {
+    void Promise.all(providers.map(provider => provider.listModels().then(
+      items => items.filter(m => usableModel(provider, m, Platform.isMobile)).map(model => ({ provider, model })),
+      () => [],
+    ))).then(lists => {
       if (!mounted) return;
-      // Use the provider's chat endpoints, never an agent CLI.
-      const available = items.filter(m => m.id.startsWith("api:") || (!Platform.isMobile && m.id.startsWith("local-llm:")));
+      const several = providers.length > 1;
+      const available = lists.flat().map(({ provider, model }) => ({
+        provider, model, label: several ? `${model.name} (${providerName(provider)})` : model.name,
+      }));
       setModels(available);
-      if (available.length === 1) setModel(available[0].id);
-    }).catch(() => { if (mounted) setModels([]); });
+      if (available.length === 1) setModel("0");
+    });
     return () => {
       mounted = false;
       request.current?.abort();
     };
-  }, [hub]);
+  }, [providers]);
 
   async function generate() {
     if (!model || request.current || (!file && !input.trim())) return;
@@ -86,7 +93,9 @@ function AiForm({ hub, context, onDraft, close }: Props & { close: () => void })
     setError("");
     try {
       const receipt = file && await readReceipt(file);
-      const draft = await requestDraft(hub, model, context, input, receipt, controller.signal);
+      const choice = models?.[Number(model)];
+      if (!choice) return;
+      const draft = await requestDraft(choice.provider, choice.model.id, context, input, receipt, controller.signal);
       if (!controller.signal.aborted) onDraft(draft);
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : t("ai.failed"));
@@ -103,7 +112,7 @@ function AiForm({ hub, context, onDraft, close }: Props & { close: () => void })
       <label>{t("ai.model")}
         <select value={model} disabled={busy || !models?.length} onChange={e => setModel(e.currentTarget.value)}>
           <option value="">{models ? t("ai.select") : t("ai.loading")}</option>
-          {models?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          {models?.map((m, i) => <option key={`${m.provider.id}:${m.model.id}`} value={String(i)}>{m.label}</option>)}
         </select>
       </label>
       {models?.length === 0 && <div role="alert">{t("ai.noModels")}</div>}

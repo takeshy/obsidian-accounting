@@ -1,6 +1,6 @@
 # Accounting
 
-Keep double-entry books in your Obsidian vault as **plain-text Beancount files**. Record a transaction in a form and see how it changes your income, expenses and net worth on the same screen. Manual bookkeeping and reports work offline. Optionally, use [LLM Hub](#ai-entry-and-receipts) to draft entries from text or receipts.
+Keep double-entry books in your Obsidian vault as **plain-text Beancount files**. Record a transaction in a form and see how it changes your income, expenses and net worth on the same screen. It works on desktop and mobile, and manual bookkeeping and reports work offline. Optionally, connect [LLM Hub or Gemini Helper](#ai-entry-and-receipts) to draft entries from text or receipts. With Gemini Helper, AI entry works on mobile too.
 
 [日本語](README_ja.md) · [Install](#install) · [Quick start](#quick-start) · [Built-in guide](#built-in-guide)
 
@@ -65,7 +65,9 @@ The second entry appears in your file as follows.
 
 ## AI entry and receipts
 
-1. Install and enable [LLM Hub](https://github.com/takeshy/obsidian-llm-hub) in the same vault. Configure and verify an API model in LLM Hub. Desktop users can also use a local model. CLI models are excluded. No separate API key is needed in Accounting.
+1. Install and enable an AI plugin in the same vault and set up a model there. No separate API key is needed in Accounting.
+   - [LLM Hub](https://github.com/takeshy/obsidian-llm-hub) (desktop): configure and verify an API model. You can also use a local model. CLI models are excluded.
+   - [Gemini Helper](https://github.com/takeshy/obsidian-gemini-helper) (desktop and mobile): enter your Gemini API key. Use it to draft entries and read receipts on your phone.
 2. Open **Bookkeeping → AI entry & receipts** and choose a model. Describe one transaction or attach one JPEG, PNG, WebP or PDF up to 10 MB. Use a model that supports the file type. You can add a payment method in the text field.
 3. Click **Send and draft**. Check the date, accounts, amounts and tax categories in the transaction form. The entry is written only when you click **Save**.
 
@@ -81,7 +83,7 @@ The [illustrated guide](docs/guide-en.png) covers 12 topics from setup to year-e
 
 - New ledgers default to `accounting/<year>.beancount`. You can change the path when creating a file. Settings and journal templates are stored in the vault's plugin configuration.
 - CSV imports are processed on your device. Only the file you select is read, even if it is outside your vault.
-- **Send and draft** sends the text, selected attachment, account names, dates and currency to the model via LLM Hub. Accounting does not include your transaction history or other vault files. The provider may charge for usage.
+- **Send and draft** sends the text, selected attachment, account names, dates and currency to the model via LLM Hub or Gemini Helper. Accounting does not include your transaction history or other vault files. The provider may charge for usage.
 
 ## Beancount compatibility and limitations
 

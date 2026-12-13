@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createEmptyLedger } from "../core/ledger";
 import { decimalAmount } from "../core/amount";
 import { parseDraft, requestDraft, type JournalContext } from "./journal";
-import type { LlmHub, Receipt } from "./llmHub";
+import type { AiProvider, Receipt } from "./providers";
 
 const context: JournalContext = {
   accounts: createEmptyLedger("JPY", "japan_sole_proprietor", "2026-01-01").accounts,
@@ -50,12 +50,12 @@ describe("AI entry validation", () => {
   });
 });
 
-function provider(streamText: LlmHub["streamText"]): LlmHub {
+function provider(streamText: AiProvider["streamText"]): AiProvider {
   return { id: "llm-hub", protocolVersion: 1, listModels: async () => [], streamText };
 }
 
 it("sends one message with only the selected receipt and necessary account information", async () => {
-  const stream = vi.fn<LlmHub["streamText"]>(async ({ onChunk }) => {
+  const stream = vi.fn<AiProvider["streamText"]>(async ({ onChunk }) => {
     onChunk(raw.slice(0, 15));
     onChunk(raw.slice(15));
   });
@@ -75,7 +75,7 @@ it("sends one message with only the selected receipt and necessary account infor
 
 it("does not submit cancelled input or apply a late response", async () => {
   const controller = new AbortController();
-  const stream = vi.fn<LlmHub["streamText"]>(async ({ onChunk }) => {
+  const stream = vi.fn<AiProvider["streamText"]>(async ({ onChunk }) => {
     controller.abort();
     onChunk(raw);
   });
