@@ -48,7 +48,7 @@ Selecting a ledger tab changes the file shown at the top of the sidebar. Opening
 
 Start a practice ledger with ¥50,000 in cash, then spend ¥1,200 on stationery.
 
-1. In **Settings → Accounting**, set **Default Currency** to `JPY` and **Fiscal Year Start Month** to `1`, then click **Save**. New JPY ledgers include accounts for Japanese sole proprietors.
+1. In **Settings → Accounting**, check the defaults of `JPY`, the `accounting` directory and a January start, then click **Save**. New JPY ledgers include accounts for Japanese sole proprietors.
 2. Open the command palette, choose **Accounting: Create ledger**, enter `practice/2026.beancount` and click **Create**.
 3. Click **New Transaction** for each row below. Enter the amount as a positive number on both sides and click **Save** after each transaction.
 

@@ -158,6 +158,8 @@ const translations: Record<string, Record<string, string>> = {
 
     // Settings
     "settings.defaultCurrency": "Default Currency",
+    "settings.otherCurrency": "Other…",
+    "settings.currencyCode": "Currency code",
     "settings.dateFormat": "Date Format",
     "settings.decimalPlaces": "Decimal Places",
 
@@ -172,6 +174,7 @@ const translations: Record<string, Record<string, string>> = {
     "txn.showAllAccounts": "Show all accounts",
     "settings.title": "Settings",
     "settings.directory": "Directory",
+    "settings.rootDirectory": "Vault root",
     "settings.fiscalYearStart": "Fiscal Year Start Month",
     "reset": "Reset",
     "fiscal.year": "FY{0}",
@@ -509,6 +512,8 @@ const translations: Record<string, Record<string, string>> = {
 
     // Settings
     "settings.defaultCurrency": "デフォルト通貨",
+    "settings.otherCurrency": "その他…",
+    "settings.currencyCode": "通貨コード",
     "settings.dateFormat": "日付形式",
     "settings.decimalPlaces": "小数点桁数",
 
@@ -523,6 +528,7 @@ const translations: Record<string, Record<string, string>> = {
     "txn.showAllAccounts": "全勘定科目を表示",
     "settings.title": "設定",
     "settings.directory": "保存ディレクトリ",
+    "settings.rootDirectory": "Vault直下",
     "settings.fiscalYearStart": "年度開始月",
     "reset": "リセット",
     "fiscal.year": "{0}年度",

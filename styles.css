@@ -168,12 +168,17 @@
   padding: 0 clamp(10px, 1.6%, 28px) 38px;
   background: var(--ac-bg);
 }
-.accounting-panel, .accounting-settings {
+.accounting-panel {
   container: entry / inline-size;
   padding: 16px;
+  background: var(--background-secondary);
+  padding-bottom: 38px;
 }
-.accounting-panel { background: var(--background-secondary); padding-bottom: 38px; }
-.accounting-settings { max-width: 560px; }
+/* The settings API mounts our form inside a horizontal setting row. */
+.accounting-settings-root { flex: 1 1 100%; min-width: 0; width: 100%; }
+.accounting-settings { width: 100%; max-width: 560px; min-width: 0; padding: 16px; }
+.accounting-settings .accounting-link { white-space: nowrap; }
+.accounting-settings .accounting-form > :is(input, select) { width: 100%; min-width: 0; }
 .accounting-btn, .accounting-link, .accounting-icon-btn, .accounting-error-action {
   display: inline-flex;
   align-items: center;

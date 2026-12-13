@@ -486,7 +486,7 @@ class AccountingTab extends PluginSettingTab {
       aliases: ["defaultCurrency", "dateFormat", "decimalPlaces", "directory", "fiscalYearStart"].map(key => t("settings." + key)),
       render: setting => {
         setting.settingEl.empty();
-        const root = createRoot(setting.settingEl.createDiv());
+        const root = createRoot(setting.settingEl.createDiv("accounting-settings-root"));
         root.render(<SettingsPanel api={this.plugin} language={getLanguage()} />);
         return () => root.unmount();
       },
