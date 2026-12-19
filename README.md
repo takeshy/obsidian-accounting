@@ -90,6 +90,12 @@ Receipts selected on your device use the same folder as **Upload**. Click **Remo
 
 For a vault image or PDF, choose **Create a transaction from this receipt** in its file menu to link the original. Check the model before sending. The last model that produced a draft is preselected if available. Click the attachment in Journal to open it. Deleting an entry keeps the file.
 
+## Check rules with an OKF ontology
+
+Run **Accounting: Check rules with an OKF ontology** from the command palette. Choose a file if prompted, select what to check and enter the known facts. Results update as you type. Leave unknown values blank to see which fields could settle an undecided result. Expand **Reasoning** to see how the rules apply.
+
+Use an LLM Hub note with the property `type: Ontology`, an `ontology.md` note or a standalone `.jsonld` file. Notes can contain a `jsonld` code block or a legacy `onto-schema/1` definition in a `json` block. The check runs locally and leaves the ledger and any test data in the note unchanged.
+
 ## Daily entries and monthly review
 
 - **Duplicate and balance** an entry from Recent Transactions or Journal. The new draft omits the attachment. Use **Fill difference** in an empty amount field to fill the remainder for that currency. Before saving, a warning identifies similar transactions with the same date, total and payee. If both payees are blank, the narration must match.

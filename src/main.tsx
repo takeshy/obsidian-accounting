@@ -243,8 +243,8 @@ export default class AccountingPlugin extends Plugin {
     const files = findOntologyDocuments(this.app);
     if (files.length === 0) {
       new Notice(label(
-        "No ontology found. Put an ontology.md (type: Ontology) in your OKF bundle, for example with LLM Hub's okf-ontology skill.",
-        "オントロジーが見つかりません。OKF バンドルに ontology.md（type: Ontology）を置いてください。LLM Hub の okf-ontology スキルで作れます。",
+        "No ontology found. Add a .jsonld file or a note with a jsonld block and the property type: Ontology.",
+        "オントロジーが見つかりません。Vault に .jsonld ファイルを置くか、type: Ontology のノートに jsonld コードブロックを追加してください。",
       ));
       return;
     }

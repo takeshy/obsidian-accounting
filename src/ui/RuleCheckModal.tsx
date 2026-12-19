@@ -4,6 +4,7 @@ import { App, FuzzySuggestModal, getLanguage, Modal, normalizePath, Notice, TFil
 import type { Schema } from "onto-ts";
 import {
   checkRules,
+  conceptLabel,
   loadRuleBook,
   ruleForm,
   subjectConcepts,
@@ -16,10 +17,11 @@ import {
 
 const label = (en: string, ja: string) => getLanguage().startsWith("ja") ? ja : en;
 
-/** Markdown documents that hold an OKF ontology: frontmatter `type: Ontology`, or a file named ontology.md. */
+/** Recognize OKF notes and standalone JSON-LD without reading every file in the vault. */
 export function findOntologyDocuments(app: App): TFile[] {
-  return app.vault.getMarkdownFiles()
-    .filter(file => file.name.toLowerCase() === "ontology.md" || app.metadataCache.getFileCache(file)?.frontmatter?.type === "Ontology")
+  return app.vault.getFiles()
+    .filter(file => /\.jsonld$/i.test(file.name) || /(?:^|\.)ontology\.(?:md|json)$/i.test(file.name)
+      || (file.extension === "md" && app.metadataCache.getFileCache(file)?.frontmatter?.type === "Ontology"))
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
@@ -38,9 +40,9 @@ export class RuleCheckModal extends Modal {
   constructor(app: App, private file: TFile, private schema: Schema) { super(app); }
 
   static async open(app: App, file: TFile): Promise<void> {
-    const schema = loadRuleBook(await app.vault.cachedRead(file));
+    const schema = loadRuleBook(await app.vault.cachedRead(file), getLanguage());
     if (subjectConcepts(schema).length === 0) {
-      new Notice(label("This ontology has nothing to judge: no concept with properties and defined subconcepts.", "このオントロジーには判定できる対象がありません（プロパティと、定義のある下位概念を持つ概念が必要です）。"));
+      new Notice(label("This ontology has no rules with supported input fields.", "入力フォームで判定できるルールがありません。"));
       return;
     }
     new RuleCheckModal(app, file, schema).open();
@@ -58,10 +60,11 @@ export class RuleCheckModal extends Modal {
     this.root = undefined;
   }
 
-  /** Bundle-relative resources ("/sources/x.md") resolve against the ontology's bundle folder. */
+  /** LLM Hub can cite a vault path. OKF resources such as /sources/x.md start at the bundle. */
   private openSource(resource: string) {
     const folder = this.file.parent?.path ?? "";
-    const path = normalizePath(`${folder === "/" ? "" : folder}/${resource.replace(/^\/+/, "")}`);
+    const path = !resource.startsWith("/") && this.app.vault.getFileByPath(resource)
+      ? resource : normalizePath(`${folder === "/" ? "" : folder}/${resource.replace(/^\/+/, "")}`);
     void this.app.workspace.openLinkText(path, this.file.path, "tab");
   }
 }
@@ -118,18 +121,19 @@ function FieldInput({ field, value, missing, onChange }: {
 }
 
 function RuleCheck({ schema, openSource }: { schema: Schema; openSource: (resource: string) => void }) {
+  const lang = getLanguage();
   const subjects = React.useMemo(() => subjectConcepts(schema), [schema]);
   const [concept, setConcept] = React.useState(subjects[0]);
-  const form: RuleForm = React.useMemo(() => ruleForm(schema, concept), [schema, concept]);
+  const form: RuleForm = React.useMemo(() => ruleForm(schema, concept, lang), [schema, concept, lang]);
   const [answers, setAnswers] = React.useState<RuleAnswers>({ values: {}, related: {} });
 
   const outcome = React.useMemo((): { results: Judgement[] } | { error: string } => {
     try {
-      return { results: checkRules(schema, form, answers) };
+      return { results: checkRules(schema, form, answers, lang) };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
-  }, [schema, form, answers]);
+  }, [schema, form, answers, lang]);
 
   const missing = new Set("results" in outcome ? outcome.results.flatMap(r => r.missing) : []);
   const fieldLabel = new Map(form.fields.map(f => [fieldKey(f), f.label]));
@@ -145,20 +149,20 @@ function RuleCheck({ schema, openSource }: { schema: Schema; openSource: (resour
         <div className="accounting-form">
           <label htmlFor="accounting-rule-subject">{label("What to check", "判定する対象")}</label>
           <select id="accounting-rule-subject" value={concept} onChange={e => { setConcept(e.currentTarget.value); setAnswers({ values: {}, related: {} }); }}>
-            {subjects.map(name => <option key={name} value={name}>{schema.conceptMeta(name).label() ?? name}</option>)}
+            {subjects.map(name => <option key={name} value={name}>{conceptLabel(schema, name, lang)}</option>)}
           </select>
         </div>
       )}
-      <fieldset className="accounting-rule-fields">
+      {own.length > 0 && <fieldset className="accounting-rule-fields">
         <legend>{form.conceptLabel}</legend>
         {own.map(field => (
           <FieldInput key={fieldKey(field)} field={field} value={answers.values[field.property]} missing={missing.has(fieldKey(field))}
             onChange={value => setAnswer(field, value)} />
         ))}
-      </fieldset>
+      </fieldset>}
       {form.groups.map(group => (
         <fieldset key={group.property} className="accounting-rule-fields">
-          <legend>{group.label}（{group.conceptLabel}）</legend>
+          <legend>{group.label}{group.conceptLabel && `（${group.conceptLabel}）`}</legend>
           {form.fields.filter(f => f.group === group.property).map(field => (
             <FieldInput key={fieldKey(field)} field={field} value={answers.related[group.property]?.[field.property]}
               missing={missing.has(fieldKey(field))} onChange={value => setAnswer(field, value)} />

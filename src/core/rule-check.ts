@@ -1,17 +1,17 @@
 /**
  * Judge an item (an asset, a taxpayer, ...) against the rules of an OKF bundle's ontology.
  *
- * The ontology is a Markdown document (frontmatter `type: Ontology`) holding an onto-schema JSON
- * block. Nothing here knows tax law: the questions to ask come from the ontology's properties,
+ * The ontology may be JSON-LD or a legacy onto-schema/1 document. The questions come from its properties,
  * the judgements from its defined concepts, and every judgement cites the bundle's sources.
  */
 import {
+  axiomToJSON,
   evaluateFacts,
   extractOntologyJSON,
-  schemaFromJSON,
-  SchemaJSONError,
+  validateOntology,
   type Citation,
   type FactNeed,
+  type FillerJSON,
   type Schema,
 } from "onto-ts";
 
@@ -31,8 +31,9 @@ export interface RuleField {
 export interface RuleGroup {
   property: string;
   label: string;
-  concept: string;
-  conceptLabel: string;
+  /** Only an explicit range is known in advance. A rule's target still needs to be proved. */
+  concept?: string;
+  conceptLabel?: string;
 }
 
 export interface RuleForm {
@@ -70,20 +71,29 @@ export class RuleBookError extends Error {
 
 const SUBJECT = "item";
 
-/** Read the ontology from an OKF ontology document (or bare onto-schema JSON). */
-export function loadRuleBook(markdown: string): Schema {
-  const json = markdown.trimStart().startsWith("{") ? markdown : extractOntologyJSON(markdown);
-  if (json === null) throw new RuleBookError("No onto-schema/1 JSON block found in this document.");
-  try {
-    return schemaFromJSON(json);
-  } catch (error) {
-    if (error instanceof SchemaJSONError) throw new RuleBookError("The ontology is invalid.", error.issues);
-    throw error;
+/** The current reader extracts JSON-LD only. Skip test facts when looking for a legacy definition. */
+function legacyDefinition(markdown: string): string | null {
+  const fences = /^(```+|~~~+)[ \t]*json[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*\r?$/gim;
+  for (const [, , body] of markdown.matchAll(fences)) {
+    if (/"format"\s*:\s*"onto-schema\/1"/.test(body)) return body;
   }
+  return null;
 }
 
-function conceptLabel(schema: Schema, name: string): string {
-  return schema.conceptMeta(name).label() ?? name;
+/** Read a standalone definition or an OKF note. Never use the note's test answers as input. */
+export function loadRuleBook(markdown: string, lang = "en"): Schema {
+  const json = markdown.trimStart().startsWith("{") ? markdown : extractOntologyJSON(markdown) ?? legacyDefinition(markdown);
+  if (json === null) throw new RuleBookError(lang.startsWith("ja")
+    ? "JSON-LD または onto-schema/1 の定義が見つかりません。"
+    : "No JSON-LD or onto-schema/1 definition found.");
+  const result = validateOntology(json, { draft: true, lang });
+  if (!result.ok) throw new RuleBookError(lang.startsWith("ja") ? "オントロジーが無効です。" : "The ontology is invalid.", result.issues);
+  return result.schema;
+}
+
+export function conceptLabel(schema: Schema, name: string, lang: string): string {
+  const meta = schema.conceptMeta(name);
+  return meta.label(lang) ?? meta.label() ?? name;
 }
 
 function dataField(schema: Schema, property: string, group?: string): RuleField | null {
@@ -94,51 +104,77 @@ function dataField(schema: Schema, property: string, group?: string): RuleField 
   return field;
 }
 
-/** Properties an individual of `concept` can carry: its own and its ancestors'. */
-function propertiesOf(schema: Schema, concept: string): string[] {
-  const out: string[] = [];
-  for (const ancestor of schema.ancestorsOf(concept)) {
-    for (const p of schema.conceptMeta(ancestor).properties) if (!out.includes(p)) out.push(p);
+/** Collect inputs at one level. Conditions on a related individual belong in its own group. */
+function inputsOf(schema: Schema, rules: FillerJSON[]): Map<string, FillerJSON[]> {
+  const inputs = new Map<string, FillerJSON[]>();
+  const visited = new Set<string>();
+  function visit(rule: FillerJSON): void {
+    if (typeof rule === "string") {
+      if (visited.has(rule)) return;
+      visited.add(rule);
+      const meta = schema.conceptMeta(rule);
+      for (const key of meta.properties) if (!inputs.has(key)) inputs.set(key, []);
+      meta.parents.forEach(visit);
+      for (const axiom of [...meta.axioms, ...meta.restrictions]) visit(axiomToJSON(axiom));
+    } else if (rule.op === "not") {
+      visit(rule.of);
+    } else if (rule.op === "intersection" || rule.op === "union") {
+      rule.of.forEach(visit);
+    } else {
+      const targets = inputs.get(rule.property) ?? [];
+      if ("isA" in rule && rule.isA) targets.push(rule.isA);
+      if ("notA" in rule) targets.push(rule.notA);
+      inputs.set(rule.property, targets);
+    }
   }
-  return out;
+  rules.forEach(visit);
+  return inputs;
 }
 
-/**
- * Concepts the user describes: undefined concepts (nothing infers them) that carry properties
- * and have defined concepts below them to judge.
- */
+/** Group judgements under their declared subjects. Standalone rules get their own forms. */
 export function subjectConcepts(schema: Schema): string[] {
-  return [...schema.concepts.keys()].filter(name =>
-    schema.conceptMeta(name).axioms.length === 0
-    && propertiesOf(schema, name).length > 0
-    && judgementsOf(schema, name).length > 0,
-  );
+  const names = [...schema.concepts.keys()];
+  const subjects = names.filter(name => !schema.conceptMeta(name).axioms.length && judgementsOf(schema, name).length > 0);
+  const grouped = new Set(subjects.flatMap(name => judgementsOf(schema, name)));
+  const standalone = names.filter(name => schema.conceptMeta(name).axioms.length && !grouped.has(name));
+  return [...subjects, ...standalone].filter(name => ruleForm(schema, name).fields.length > 0);
 }
 
-/** The defined concepts below `concept`: the judgements to show for it. */
+/** A standalone rule is itself the judgement, never an assumed fact. */
 export function judgementsOf(schema: Schema, concept: string): string[] {
+  if (schema.conceptMeta(concept).axioms.length) return [concept];
   return schema.descendantsOf(concept).filter(name => schema.conceptMeta(name).axioms.length > 0);
 }
 
 /** The questions to ask about an individual of `concept`, and about the individuals it refers to. */
-export function ruleForm(schema: Schema, concept: string): RuleForm {
+export function ruleForm(schema: Schema, concept: string, lang = "en"): RuleForm {
   const fields: RuleField[] = [];
   const groups: RuleGroup[] = [];
-  for (const property of propertiesOf(schema, concept)) {
+  for (const [property, targets] of inputsOf(schema, [concept, ...judgementsOf(schema, concept)])) {
     const spec = schema.properties.get(property);
     if (!spec) continue;
-    if (spec.isObject() && spec.range) {
-      groups.push({ property, label: spec.label ?? property, concept: spec.range, conceptLabel: conceptLabel(schema, spec.range) });
-      for (const inner of propertiesOf(schema, spec.range)) {
+    if (spec.isObject()) {
+      const group: RuleGroup = { property, label: spec.label ?? property };
+      if (spec.range) {
+        group.concept = spec.range;
+        group.conceptLabel = conceptLabel(schema, spec.range, lang);
+        targets.unshift(spec.range);
+      }
+      const related: RuleField[] = [];
+      for (const inner of inputsOf(schema, targets).keys()) {
         const field = dataField(schema, inner, property);
-        if (field) fields.push(field);
+        if (field) related.push(field);
+      }
+      if (related.length) {
+        groups.push(group);
+        fields.push(...related);
       }
       continue;
     }
     const field = dataField(schema, property);
     if (field) fields.push(field);
   }
-  return { concept, conceptLabel: conceptLabel(schema, concept), fields, groups };
+  return { concept, conceptLabel: conceptLabel(schema, concept, lang), fields, groups };
 }
 
 function present(values: Record<string, Answer | undefined>): Record<string, Answer> {
@@ -169,20 +205,21 @@ function collectNeeds(needs: readonly FactNeed[], form: RuleForm, missing: Set<s
 }
 
 /** Judge the answers against every defined concept below the form's concept. */
-export function checkRules(schema: Schema, form: RuleForm, answers: RuleAnswers): Judgement[] {
+export function checkRules(schema: Schema, form: RuleForm, answers: RuleAnswers, lang = "en"): Judgement[] {
   const individuals: Record<string, { types: string[]; values: Record<string, Answer> }> = {};
   const values = present(answers.values);
   for (const group of form.groups) {
     const related = present(answers.related[group.property] ?? {});
     if (Object.keys(related).length === 0) continue;
     const id = `${SUBJECT}_${group.property}`;
-    individuals[id] = { types: [group.concept], values: related };
+    individuals[id] = { types: group.concept ? [group.concept] : [], values: related };
     values[group.property] = id;
   }
-  individuals[SUBJECT] = { types: [form.concept], values };
+  const standalone = schema.conceptMeta(form.concept).axioms.length > 0;
+  individuals[SUBJECT] = { types: standalone ? [] : [form.concept], values };
   const concepts = judgementsOf(schema, form.concept);
-  const result = evaluateFacts(schema, { individuals }, { individuals: [SUBJECT], concepts, evidence: false });
-  if (result.status === "invalid_facts") throw new RuleBookError("Some answers do not fit the ontology.", result.issues);
+  const result = evaluateFacts(schema, { individuals }, { individuals: [SUBJECT], concepts, evidence: false, lang });
+  if (result.status === "invalid_facts") throw new RuleBookError(lang.startsWith("ja") ? "入力内容がオントロジーに合いません。" : "Some answers do not fit the ontology.", result.issues);
   if (result.status === "inconsistent") {
     throw new RuleBookError(result.conflicts.map(c => c.explanation).join("\n\n"));
   }

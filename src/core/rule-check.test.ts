@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { extractOntologyJSON, ontologyDocument } from "onto-ts";
 import { checkRules, judgementsOf, loadRuleBook, RuleBookError, ruleForm, subjectConcepts } from "./rule-check";
 
 const json = readFileSync(new URL("./fixtures/shori-kubun.json", import.meta.url), "utf8");
@@ -44,5 +45,74 @@ describe("rule check", () => {
     expect(() => loadRuleBook("# nothing")).toThrow(RuleBookError);
     const form = ruleForm(schema, "Asset");
     expect(() => checkRules(schema, form, { values: { acquired_on: "2026-02-30" }, related: {} })).toThrow(/acquired_on/);
+  });
+
+  it("keeps typed subjects and related fields when the legacy schema is saved as JSON-LD", () => {
+    const converted = loadRuleBook(ontologyDocument(loadRuleBook(json)));
+    expect(subjectConcepts(converted).sort()).toEqual(["Asset", "Taxpayer"]);
+    expect(ruleForm(converted, "Asset")).toEqual(ruleForm(schema, "Asset"));
+  });
+});
+
+describe("JSON-LD rules without declared subjects", () => {
+  const note = ontologyDocument({
+    format: "onto-schema/1",
+    prefix: "https://example.org/orders#",
+    sources: { policy: { title: "Policy", resource: "Ontologies/Orders.md" } },
+    properties: {
+      total: { type: "integer", functional: true, label: "商品合計" },
+      buyer: { functional: true, label: "購入者" },
+      active: { type: "boolean", functional: true },
+      purchases: { type: "integer", functional: true },
+    },
+    concepts: {
+      Shipping: {
+        equivalentTo: [{ op: "dataSome", property: "total", range: { gte: 5000 } }],
+        sources: ["policy"],
+      },
+      Member: {
+        equivalentTo: [
+          { op: "hasValue", property: "active", value: true },
+          { op: "dataSome", property: "purchases", range: { gte: 5 } },
+        ],
+      },
+      Discount: {
+        equivalentTo: ["Shipping", { op: "some", property: "buyer", isA: "Member" }],
+      },
+    },
+  }, { facts: { individuals: { item: { values: { total: 5000 } } } } });
+  const schema = loadRuleBook(note, "ja");
+
+  it("reads a standalone file or a fenced definition and skips test facts", () => {
+    const raw = extractOntologyJSON(note)!;
+    for (const source of [raw, note, note.replace("jsonld", "json-ld").replace(/\n/g, "\r\n")]) {
+      const book = loadRuleBook(source);
+      expect(subjectConcepts(book).sort()).toEqual(["Discount", "Member", "Shipping"]);
+      const form = ruleForm(book, "Shipping");
+      expect(form.fields).toEqual([{ property: "total", label: "商品合計", type: "integer" }]);
+      const judge = (total?: number) => checkRules(book, form, { values: { total }, related: {} })[0];
+      expect(judge()).toMatchObject({ status: "unknown", missing: ["total"] });
+      expect(judge(4999).status).toBe("refuted");
+      expect(judge(5000)).toMatchObject({ status: "entailed", citations: [{ resource: "Ontologies/Orders.md" }] });
+    }
+  });
+
+  it("derives a buyer form from the relation without assuming membership", () => {
+    const form = ruleForm(schema, "Discount");
+    expect(form.groups).toEqual([{ property: "buyer", label: "購入者" }]);
+    expect(form.fields.map(f => [f.group, f.property])).toEqual([
+      [undefined, "total"], ["buyer", "active"], ["buyer", "purchases"],
+    ]);
+    const judge = (purchases?: number) => checkRules(schema, form, {
+      values: { total: 5000 }, related: { buyer: { active: true, purchases } },
+    }, "ja")[0];
+    expect(judge()).toMatchObject({ status: "unknown", missing: ["buyer/purchases"] });
+    expect(judge(5).status).toBe("entailed");
+    expect(judge(4).status).not.toBe("entailed");
+  });
+
+  it("rejects test data alone and surfaces invalid definitions", () => {
+    expect(() => loadRuleBook('```json\n{"individuals":{}}\n```')).toThrow(RuleBookError);
+    expect(() => loadRuleBook('```jsonld\n{bad}\n```', "ja")).toThrow(/オントロジーが無効/);
   });
 });
