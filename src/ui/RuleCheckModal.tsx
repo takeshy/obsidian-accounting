@@ -2,6 +2,9 @@ import * as React from "preact/compat";
 import { createRoot } from "preact/compat/client";
 import { App, FuzzySuggestModal, getLanguage, Modal, normalizePath, Notice, TFile } from "obsidian";
 import type { Schema } from "onto-ts";
+import type { AccountingSettings } from "../types";
+import { initialRuleAnswers, JP_TAX_PREFIX, outsideTaxPeriod, percentToBasisPoints, taxSubjects, type TaxSubject, type RuleEntry } from "../core/rule-entry";
+import { localDate } from "../format";
 import {
   checkRules,
   conceptLabel,
@@ -37,22 +40,25 @@ export class OntologyPicker extends FuzzySuggestModal<TFile> {
 
 export class RuleCheckModal extends Modal {
   private root?: ReturnType<typeof createRoot>;
-  constructor(app: App, private file: TFile, private schema: Schema) { super(app); }
+  constructor(app: App, private file: TFile, private schema: Schema, private entry?: RuleEntry, private profile?: AccountingSettings["taxProfile"]) { super(app); }
 
-  static async open(app: App, file: TFile): Promise<void> {
+  static async open(app: App, file: TFile, entry?: RuleEntry, profile?: AccountingSettings["taxProfile"]): Promise<void> {
     const schema = loadRuleBook(await app.vault.cachedRead(file), getLanguage());
     if (subjectConcepts(schema).length === 0) {
       new Notice(label("This ontology has no rules with supported input fields.", "入力フォームで判定できるルールがありません。"));
       return;
     }
-    new RuleCheckModal(app, file, schema).open();
+    new RuleCheckModal(app, file, schema, entry, profile).open();
   }
 
   onOpen() {
     this.setTitle(this.schema.title ?? label("Check rules", "ルールで判定"));
     this.modalEl.addClass("accounting-rule-modal");
     this.root = createRoot(this.contentEl);
-    this.root.render(<RuleCheck schema={this.schema} openSource={resource => this.openSource(resource)} />);
+    const review: unknown = this.app.metadataCache.getFileCache(this.file)?.frontmatter?.stale_after;
+    this.root.render(<RuleCheck schema={this.schema} entry={this.entry} profile={this.profile}
+      review={typeof review === "string" && /^\d{4}-\d\d-\d\d$/.test(review) ? review : undefined}
+      openSource={resource => this.openSource(resource)} />);
   }
 
   onClose() {
@@ -65,6 +71,11 @@ export class RuleCheckModal extends Modal {
     const folder = this.file.parent?.path ?? "";
     const path = !resource.startsWith("/") && this.app.vault.getFileByPath(resource)
       ? resource : normalizePath(`${folder === "/" ? "" : folder}/${resource.replace(/^\/+/, "")}`);
+    if (this.schema.prefix === JP_TAX_PREFIX && !this.app.vault.getFileByPath(path)) {
+      new Notice(label("Source missing. Extract the sources folder alongside ontology.md.",
+        "出典が見つかりません。ontology.md と同じ場所に sources フォルダも展開してください。"));
+      return;
+    }
     void this.app.workspace.openLinkText(path, this.file.path, "tab");
   }
 }
@@ -79,7 +90,23 @@ function fieldKey(field: RuleField) {
   return field.group ? `${field.group}/${field.property}` : field.property;
 }
 
-function FieldInput({ field, value, missing, onChange }: {
+function Sources({ citations, openSource }: {
+  citations: Judgement["citations"]; openSource: (resource: string) => void;
+}) {
+  if (!citations.length) return null;
+  const links = citations.map(c => c.resource
+    ? <a key={c.id} href="#" onClick={e => { e.preventDefault(); openSource(c.resource!); }}>{c.title ?? c.id}</a>
+    : <span key={c.id}>{c.title ?? c.id}</span>);
+  return links.length === 1
+    ? <div className="accounting-rule-sources">{label("Sources: ", "根拠：")}{links}</div>
+    : <details className="accounting-rule-sources">
+      <summary>{label(`Sources (${links.length})`, `出典（${links.length}件）`)}</summary>
+      <ul>{links.map((link, i) => <li key={citations[i].id}>{link}</li>)}</ul>
+    </details>;
+}
+
+function FieldInput({ field, value, missing, onChange, percent }: {
+  percent?: boolean;
   field: RuleField;
   value: Answer | undefined;
   missing: boolean;
@@ -87,8 +114,23 @@ function FieldInput({ field, value, missing, onChange }: {
 }) {
   const id = `accounting-rule-${fieldKey(field).replace(/\//g, "-")}`;
   const className = missing ? "accounting-rule-missing" : undefined;
+  const [invalid, setInvalid] = React.useState(false);
   let input: React.ReactNode;
-  if (field.type === "boolean") {
+  if (percent) {
+    input = <>
+      <input id={id} className={className} type="number" min="0" max="100" step="0.01"
+        defaultValue={typeof value === "number" ? String(value / 100) : ""} placeholder="50"
+        aria-invalid={invalid} onInput={e => {
+          const text = e.currentTarget.value;
+          const share = percentToBasisPoints(text);
+          setInvalid(e.currentTarget.validity.badInput || (text !== "" && share === undefined));
+          onChange(share);
+        }} />
+      {invalid && <small className="accounting-rule-needed" role="alert">
+        {label("Enter 0–100 with up to two decimal places.", "0～100 の範囲で小数第2位まで入力してください。")}
+      </small>}
+    </>;
+  } else if (field.type === "boolean") {
     input = (
       <select id={id} className={className} value={value === undefined ? "" : String(value)}
         onChange={e => onChange(e.currentTarget.value === "" ? undefined : e.currentTarget.value === "true")}>
@@ -120,12 +162,19 @@ function FieldInput({ field, value, missing, onChange }: {
   );
 }
 
-function RuleCheck({ schema, openSource }: { schema: Schema; openSource: (resource: string) => void }) {
+function RuleCheck({ schema, openSource, entry, review, profile }: {
+  profile?: AccountingSettings["taxProfile"];
+  schema: Schema; openSource: (resource: string) => void; entry?: RuleEntry; review?: string;
+}) {
   const lang = getLanguage();
   const subjects = React.useMemo(() => subjectConcepts(schema), [schema]);
-  const [concept, setConcept] = React.useState(subjects[0]);
+  const jp = schema.prefix === JP_TAX_PREFIX;
+  const [concept, setConcept] = React.useState(jp && entry?.subject && subjects.includes(entry.subject) ? entry.subject : subjects[0]);
+  const [showAll, setShowAll] = React.useState(false);
   const form: RuleForm = React.useMemo(() => ruleForm(schema, concept, lang), [schema, concept, lang]);
-  const [answers, setAnswers] = React.useState<RuleAnswers>({ values: {}, related: {} });
+  const [bySubject, setBySubject] = React.useState(() => new Map<string, RuleAnswers>());
+  const answers = React.useMemo(() => bySubject.get(concept) ?? initialRuleAnswers(schema, concept, entry, profile),
+    [bySubject, schema, concept, entry, profile]);
 
   const outcome = React.useMemo((): { results: Judgement[] } | { error: string } => {
     try {
@@ -135,30 +184,59 @@ function RuleCheck({ schema, openSource }: { schema: Schema; openSource: (resour
     }
   }, [schema, form, answers, lang]);
 
-  const missing = new Set("results" in outcome ? outcome.results.flatMap(r => r.missing) : []);
-  const fieldLabel = new Map(form.fields.map(f => [fieldKey(f), f.label]));
+  const results = "results" in outcome ? outcome.results : [];
+  const outside = results.filter(r => outsideTaxPeriod(schema, r.concept, answers));
+  const active = results.filter(r => !outside.includes(r));
+  const missing = new Set(active.flatMap(r => r.missing));
+  const fields = form.fields.map(f => jp && !f.group && f.property === "business_share_bp" && f.type === "integer"
+    ? { ...f, label: label("Business use (%)", "業務に必要な割合（%）"), percent: true }
+    : { ...f, percent: false });
+  const fieldLabel = new Map(fields.map(f => [fieldKey(f), f.label]));
 
-  const setAnswer = (field: RuleField, value: Answer | undefined) => setAnswers(prev => field.group
-    ? { ...prev, related: { ...prev.related, [field.group]: { ...prev.related[field.group], [field.property]: value } } }
-    : { ...prev, values: { ...prev.values, [field.property]: value } });
-
-  const own = form.fields.filter(f => !f.group);
+  const setAnswer = (field: RuleField, value: Answer | undefined) => {
+    const next = field.group
+      ? { ...answers, related: { ...answers.related, [field.group]: { ...answers.related[field.group], [field.property]: value } } }
+      : { ...answers, values: { ...answers.values, [field.property]: value } };
+    setBySubject(prev => new Map(prev).set(concept, next));
+  };
+  const own = fields.filter(f => !f.group);
+  const relevant = own.filter(f => !jp || !results.length || missing.has(f.property)
+    || answers.values[f.property] !== undefined || ["tax_year", "acquired_on", "business_share_bp"].includes(f.property));
+  const hidden = own.length - relevant.length;
   return (
     <div className="accounting-rule-check">
+      {review && review <= localDate() && <p className="accounting-rule-needed" role="alert">
+        {label(`Review date reached (${review}). Check for a newer edition before using these rules.`,
+          `見直し日（${review}）を迎えています。利用前に配布元で改訂の有無を確認してください。`)}
+      </p>}
       {subjects.length > 1 && (
         <div className="accounting-form">
           <label htmlFor="accounting-rule-subject">{label("What to check", "判定する対象")}</label>
-          <select id="accounting-rule-subject" value={concept} onChange={e => { setConcept(e.currentTarget.value); setAnswers({ values: {}, related: {} }); }}>
-            {subjects.map(name => <option key={name} value={name}>{conceptLabel(schema, name, lang)}</option>)}
+          <select id="accounting-rule-subject" value={concept} onChange={e => {
+            const next = e.currentTarget.value;
+            setConcept(next);
+            setShowAll(false);
+          }}>
+            {subjects.map(name => <option key={name} value={name}>{jp && lang.startsWith("ja") && Object.prototype.hasOwnProperty.call(taxSubjects, name) ? taxSubjects[name as TaxSubject] : conceptLabel(schema, name, lang)}</option>)}
           </select>
         </div>
       )}
-      {own.length > 0 && <fieldset className="accounting-rule-fields">
+      {schema.prefix === JP_TAX_PREFIX && <div className="accounting-rule-note">
+        {label("Sample rules without professional review. Check the applicable period and sources.",
+          "専門家未確認の見本です。適用期間と出典を確認してください。")}
+        {(entry || profile) && (concept === "Asset" || concept === "BlueReturn") && label(
+          " Check the suggested values. Changes here leave the entry unchanged.",
+          "初期値は候補です。判定欄で修正しても仕訳は変わりません。")}
+      </div>}
+      {own.length > 0 && <fieldset key={concept} className="accounting-rule-fields">
         <legend>{form.conceptLabel}</legend>
-        {own.map(field => (
-          <FieldInput key={fieldKey(field)} field={field} value={answers.values[field.property]} missing={missing.has(fieldKey(field))}
+        {(showAll ? own : relevant).map(field => (
+          <FieldInput percent={field.percent} key={fieldKey(field)} field={field} value={answers.values[field.property]} missing={missing.has(fieldKey(field))}
             onChange={value => setAnswer(field, value)} />
         ))}
+        {hidden > 0 && <button type="button" className="accounting-link" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+          {showAll ? label("Hide extra questions", "不要な質問を折りたたむ") : label(`Show other questions (${hidden})`, `今の判定に不要な質問を表示（${hidden}件）`)}
+        </button>}
       </fieldset>}
       {form.groups.map(group => (
         <fieldset key={group.property} className="accounting-rule-fields">
@@ -173,7 +251,7 @@ function RuleCheck({ schema, openSource }: { schema: Schema; openSource: (resour
         ? <div className="accounting-error accounting-error-error accounting-rule-error">{outcome.error}</div>
         : (
           <ul className="accounting-rule-results" aria-live="polite">
-            {outcome.results.map(result => (
+            {active.map(result => (
               <li key={result.concept} className={`accounting-rule-result accounting-rule-${result.status}`}>
                 <div className="accounting-rule-head">
                   <span className="accounting-rule-status">{label(...STATUS[result.status])}</span>
@@ -187,19 +265,7 @@ function RuleCheck({ schema, openSource }: { schema: Schema; openSource: (resour
                 {result.status === "unknown" && result.otherNeeds.length > 0 && (
                   <div className="accounting-rule-note">{result.otherNeeds.join(" ")}</div>
                 )}
-                {result.citations.length > 0 && (
-                  <div className="accounting-rule-sources">
-                    {label("Sources: ", "根拠：")}
-                    {result.citations.map((c, i) => (
-                      <React.Fragment key={c.id}>
-                        {i > 0 && "、"}
-                        {c.resource
-                          ? <a href="#" onClick={e => { e.preventDefault(); openSource(c.resource!); }}>{c.title ?? c.id}</a>
-                          : <span>{c.title ?? c.id}</span>}
-                      </React.Fragment>
-                    ))}
-                  </div>
-                )}
+                <Sources citations={result.citations} openSource={openSource} />
                 <details>
                   <summary>{label("Reasoning", "判定の根拠")}</summary>
                   <pre className="accounting-rule-explanation">{result.explanation}</pre>
@@ -208,6 +274,10 @@ function RuleCheck({ schema, openSource }: { schema: Schema; openSource: (resour
             ))}
           </ul>
         )}
+      {outside.length > 0 && <details className="accounting-rule-period">
+        <summary>{label(`Outside the selected period (${outside.length})`, `対象期間外（${outside.length}件）`)}</summary>
+        <ul>{outside.map(r => <li key={r.concept}>{r.label}<Sources citations={r.citations} openSource={openSource} /></li>)}</ul>
+      </details>}
       <p className="accounting-rule-disclaimer">
         {label(
           "The result follows the ontology's rules only. Check the cited provisions and consult a professional before filing.",

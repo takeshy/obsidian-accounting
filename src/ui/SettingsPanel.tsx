@@ -3,7 +3,8 @@
  */
 
 import * as React from "preact/compat";
-import { Notice } from "obsidian";
+import { Notice, type TFile } from "obsidian";
+import type { JpTaxInstaller } from "../jp-tax";
 import { Icon } from "./Icon";
 import { notifyError } from "./notice";
 import { t, setLanguage, getLanguage } from "../i18n";
@@ -17,6 +18,8 @@ const currencies = [
 
 interface PluginAPI {
   openGuide: () => void;
+  jpTax: JpTaxInstaller;
+  checkTax: () => void;
   storage: {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
@@ -27,6 +30,56 @@ interface PluginAPI {
 interface SettingsPanelProps {
   api: PluginAPI;
   language?: string;
+}
+
+export function JpTaxPanel({ installer, onCheck }: {
+  installer: JpTaxInstaller;
+  onCheck?: (file: TFile) => void;
+}) {
+  const ongoing = React.useSyncExternalStore(installer.subscribe, installer.snapshot);
+  const [pending, setPending] = React.useState(ongoing);
+  const [result, setResult] = React.useState<{ message: string; error: boolean }>();
+  React.useLayoutEffect(() => {
+    if (ongoing) setPending(ongoing);
+  }, [ongoing]);
+  React.useLayoutEffect(() => {
+    if (!pending) return;
+    let active = true;
+    const finish = (message: string, error: boolean) => {
+      if (!active) return;
+      setResult({ message, error });
+      setPending(undefined);
+    };
+    void pending.then(message => finish(message, false), (error: unknown) =>
+      finish(error instanceof Error ? error.message : "取り込みに失敗しました。", true));
+    return () => { active = false; };
+  }, [pending]);
+  const file = installer.file;
+  const version = installer.version;
+  return (
+    <section className="accounting-jp-tax" aria-label="個人事業の税務ルール">
+      <div className="accounting-panel-header">
+        <strong>個人事業の税務ルール</strong>
+        <span>{version ? `利用可能 · ${version}` : file ? "手動で配置済み" : "未導入"}</span>
+      </div>
+      <p>{file ? `最終確認日 ${installer.checkedAt ?? "未確認"}` : "取り込むと、仕訳から必要経費や家事按分を確認できます。"}</p>
+      <div className="accounting-actions">
+        {onCheck && file && <button type="button" className="accounting-btn accounting-btn-primary"
+          disabled={!!pending} onClick={() => onCheck(file)}>税務判定</button>}
+        <button type="button" className={file ? "accounting-btn" : "accounting-btn accounting-btn-primary"}
+          disabled={!!pending} onClick={() => { setPending(installer.update()); }}>
+          {pending ? "確認中…" : file ? "更新を確認" : "税務ルールを取り込む"}
+        </button>
+      </div>
+      <details>
+        <summary>{file ? "確認時に最新版を適用します" : "GitHub から取得する内容"} · 専門家未確認の見本</summary>
+        <p>GitHub の jp-tax-okf から判定用の定義と出典を取得し、Vault の <code>jp-tax-okf/</code> に保存します。帳簿は送信しません。編集済みのファイルがあれば更新を中止します。</p>
+      </details>
+      <div role="status" aria-live="polite" className={result?.error && !pending ? "is-error" : ""}>
+        {pending ? "配布版と Vault 内のファイルを確認しています…" : result?.message}
+      </div>
+    </section>
+  );
 }
 
 export function SettingsPanel(props: SettingsPanelProps) {
@@ -43,7 +96,11 @@ export function SettingsPanel(props: SettingsPanelProps) {
     }).catch(notifyError);
   }, [props.api]);
 
+  const profile = settings.taxProfile;
+  const japanese = (props.language ?? getLanguage()).startsWith("ja");
   async function handleSave() {
+    if (profile?.employees !== undefined && (!Number.isSafeInteger(profile.employees) || profile.employees < 0))
+      return void new Notice("従業員数は 0 以上の整数で入力してください。");
     if (!/^[A-Z][A-Z0-9]*$/.test(settings.defaultCurrency)) return void new Notice(t("settings.invalidCurrency"));
     try {
       await props.api.storage.set("accountingSettings", settings);
@@ -147,6 +204,25 @@ export function SettingsPanel(props: SettingsPanelProps) {
         </select>
       </div>
 
+      {japanese && <details className="accounting-tax-profile">
+        <summary>事業者設定（税務判定の初期値）</summary>
+        <div className="accounting-form">
+          <label htmlFor="accounting-blue">青色申告</label>
+          <select id="accounting-blue" value={String(profile?.blueReturn ?? "")} onChange={e => {
+            const value = e.currentTarget.value;
+            setLocalSettings({ ...settings, taxProfile: { ...profile, blueReturn: value === "" ? undefined : value === "true" } });
+          }}>
+            <option value="">未設定</option><option value="true">はい</option><option value="false">いいえ</option>
+          </select>
+          <label htmlFor="accounting-employees">従業員数（人）</label>
+          <input id="accounting-employees" type="number" min="0" step="1" placeholder="未設定" value={profile?.employees ?? ""}
+            onChange={e => {
+              const employees = e.currentTarget.value === "" ? undefined : e.currentTarget.valueAsNumber;
+              setLocalSettings({ ...settings, taxProfile: { ...profile, employees } });
+            }} />
+        </div>
+        <small>この Vault で共通の初期値です。判定ごとに変更できます。</small>
+      </details>}
       <div className="accounting-form-actions">
         <button className="accounting-btn accounting-btn-primary" onClick={() => void handleSave()}>
           {t("save")}
@@ -155,6 +231,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
           {t("reset")}
         </button>
       </div>
+      {japanese && <JpTaxPanel installer={props.api.jpTax} onCheck={() => props.api.checkTax()} />}
     </div>
   );
 }

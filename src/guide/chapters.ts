@@ -3,6 +3,11 @@ import jaSettings from "./ja/settings.png";
 import jaCreate from "./ja/create.png";
 import jaEntry from "./ja/entry.png";
 import jaAi from "./ja/ai.png";
+import jaReview from "./ja/review.png";
+import jaShare from "./ja/share.png";
+import jaOntology from "./ja/ontology.png";
+import jaRuleCheck from "./ja/rule-check.png";
+import jaJpTax from "./ja/jp-tax.png";
 import jaJournal from "./ja/journal.png";
 import jaMonthly from "./ja/monthly.png";
 import jaTemplate from "./ja/template.png";
@@ -18,6 +23,11 @@ import enSettings from "./en/settings.png";
 import enCreate from "./en/create.png";
 import enEntry from "./en/entry.png";
 import enAi from "./en/ai.png";
+import enReview from "./en/review.png";
+import enShare from "./en/share.png";
+import enOntology from "./en/ontology.png";
+import enRuleCheck from "./en/rule-check.png";
+import enJpTax from "./en/jp-tax.png";
 import enJournal from "./en/journal.png";
 import enMonthly from "./en/monthly.png";
 import enTemplate from "./en/template.png";
@@ -47,17 +57,18 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "初めて使うときは「設定 → Accounting」で通貨と年度開始月を確認します。",
         "コマンドパレットで「Accounting: 帳簿を作成」を選びます。すでに帳簿があれば「Accounting: 帳簿を開く」を選びます。",
-        "「新規取引」で仕訳を保存し、「仕訳帳」で内容を確認します。年度のボタンから別の帳簿も開けます。",
+        "「新規取引」で仕訳を保存し、「仕訳帳」で内容を確認します。個人事業の税務ルールは帳簿管理から取り込み、判定や更新ができます。",
       ],
       tip: "デスクトップでは左リボンの本のアイコンで右の「帳簿管理」を開きます。ノートや PDF を開いても最後に選んだ帳簿に記帳できます。保存前に上部のパスを確認してください。モバイルの狭い画面では「帳簿管理」と「レポート」を切り替えます。",
     },
     {
       topic: "初期設定", heading: "通貨と年度の始まりを決める",
-      image: jaSettings, alt: "通貨が JPY、小数点桁数が 0、保存先が accounting、年度開始月が 1 の設定例。",
+      image: jaSettings, alt: "青色申告を「はい」、従業員数を0人とした事業者設定と、税務判定・更新のボタン。",
       steps: [
         "「設定 → Accounting」でデフォルト通貨を選びます。一覧にない場合は「その他…」を選び、通貨コードを入力します。",
         "日付形式と小数点桁数を選び、保存ディレクトリを確認します。初期値は accounting です。空欄なら Vault 直下に保存します。",
         "年度開始月を確認して「保存」を押します。初期値は1月です。",
+        "任意で「事業者設定」を開き、青色申告の有無、従業員数を入力して「保存」を押します。この Vault での初期値です。未設定にも戻せます。",
       ],
       tip: "新規帳簿の初期科目は通貨によって変わります。JPY では個人事業主向けの科目を用意しています。既存帳簿の通貨はファイル内の operating_currency が優先されます。",
     },
@@ -78,23 +89,76 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "「新規取引」で日付を 6 月 12 日、取引先を「文具店」、摘要を「ノートとペン」にします。",
         "借方は増えた費用の「消耗品費」、貸方は減った資産の「現金」を選び、両方に 1200 と入力します。",
-        "必要に応じて #office ^order-12 のようにタグとリンクをスペースで区切り、メモを入力します。",
-        "「Vaultから選択」で選んだファイルは保存時に移動します。移動のチェックは初回オンで、次回から前回の選択を引き継ぎます。オフなら元の場所を参照します。「アップロード」は端末からコピーします。2026.beancount の6月分は 2026-receipts/06/ に入ります。",
+        "「タグ・メモ・その他の設定」を開くと、#office ^order-12 のようにタグとリンクをスペースで区切って入力できます。メモ、定期仕訳、未確定、全科目表示もここで設定します。",
+        "「添付ファイル」を開きます。「Vaultから選択」で選んだファイルは保存時に移動します。移動のチェックは初回オンで、次回から前回の選択を引き継ぎます。オフなら元の場所を参照します。「アップロード」は端末からコピーします。2026.beancount の6月分は 2026-receipts/06/ に入ります。",
         "金額が空欄の行で「差額を入力」を押すと、同じ通貨の残額が入ります。",
-        "借方と貸方の合計を確認し、「保存」を押します。",
+        "借方と貸方の合計を確認し「保存」を押します。新規取引の「保存して次へ」は日付だけを残し、次の入力を始めます。",
       ],
       tip: "複数の科目に分けるときは「＋ 追加」を押します。単一通貨なら金額を 1 行だけ空欄にすると残額を自動計算できます。",
     },
     {
       topic: "AI 入力と領収書", heading: "AI プラグインで仕訳案を作る",
-      image: jaAi, alt: "文具代1,200円の説明を入力して領収書の画像を添付した送信前の画面。", wide: true,
+      image: jaAi, alt: "Local LLM Hub の画像対応モデルを選び、支払方法と領収書の画像を指定した送信前の画面。", wide: true,
       steps: [
-        "同じ Vault で LLM Hub か Gemini Helper を有効にし、モデルを設定します。モバイルでは Gemini Helper を使います。帳簿管理の「AIで入力・領収書の読み取り」を押します。",
-        "モデルを選び、取引を1件入力します。領収書なら「領収書を添付」で画像か PDF を選び、必要に応じて支払方法を補います。",
+        "同じ Vault で Local LLM Hub、LLM Hub、Gemini Helper のいずれかを有効にします。モバイルでは Gemini Helper を使います。",
+        "Local LLM Hub を使う場合は Ollama や LM Studio のサーバーを起動し、接続先とモデルを設定します。帳簿管理の「AIで入力・領収書の読み取り」でモデルを選び、送信先のプラグイン名を確認します。",
+        "「文具店でノートを現金1,200円で購入」などと入力するか、領収書を1点添付します。ファイルをドロップするか、画像を貼り付けることもできます。画像には画像対応モデル、Ollama での PDF 読み取りには文字を選択できる PDF が必要です。",
         "前回のモデルが利用可能なら自動で選択されます。端末の領収書は仕訳保存時に帳簿別・取引月別のフォルダへコピーします。Vault の画像や PDF のファイルメニューから始めると元のファイルを参照します。",
-        "送信内容を確認し、「送信して仕訳案を作成」を押します。日付、金額、科目、税区分を確認・修正してから「保存」を押します。",
+        "必要に応じて支払方法を補い、「送信して仕訳案を作成」を押します。日付、金額、借方・貸方の科目、税区分を確認・修正してから「保存」を押します。",
       ],
       tip: "入力文、選択したファイル、勘定科目名、日付、通貨を選択したモデルに送信します。画像・PDF の対応はモデルによって異なります。通常の仕訳入力は AI プラグインなしでも使えます。",
+    },
+    {
+      topic: "仕訳案の確認", heading: "領収書と仕訳案を照合する",
+      image: jaReview, alt: "文具店の領収書と、借方の消耗品費に「AI推定」が付いた2,350円の仕訳案。", wide: true,
+      steps: [
+        "領収書の画像を押すと拡大できます。広い画面では左側、狭い画面では入力欄の上に表示します。PDF はファイル名で確認します。",
+        "例では領収書の合計と借方・貸方の 2350 が一致しています。「AI推定」はモデルが補ったと回答した項目です。推定情報がない場合は借方・貸方の科目を強調します。",
+        "印のない項目も確認し、必要に応じて修正します。新規取引で領収書を添付して「保存」を押すと、帳簿管理の「次の領収書を読み取る」で次の1枚に進めます。",
+      ],
+      tip: "手入力の仕訳にも領収書をドロップまたは貼り付けできます。添付だけでは AI に送信されません。",
+    },
+    {
+      topic: "オントロジーの作成", heading: "購入申請のルールをノートにする",
+      image: jaOntology, alt: "Local LLM Hub と LLM Hub に共通のテスト画面。簡易承認のテスト4件がすべて期待結果と一致しています。",
+      steps: [
+        "オントロジーは、判定に使う条件や項目を定義したファイルです。README の「購入申請のサンプル」を Vault に置けば、次の「ルール判定」から試せます。",
+        "Local LLM Hub または LLM Hub でツール呼び出し対応のモデルを選び、チャットの「知識」横の ＋ →「オントロジーを作成」→「AI で下書き」を押します。",
+        "「申請額が30,000円未満かつ予算内なら簡易承認。29,800円の予算内・予算外・予算未確認と、30,000円の予算内を期待結果付きでテストして」と送ります。",
+        "「確認して保存」で条件を確認し、「オントロジーをテスト」→「ローカルで判定」で期待結果と照合します。保存先を指定して「保存してチャットで使用」を押します。",
+      ],
+      tip: "下書きの依頼は選んだモデルに送信されます。保存後はどちらのプラグインで作ったノートも、Accounting だけで判定できます。",
+    },
+    {
+      topic: "ルール判定", heading: "購入申請が簡易承認の対象か確かめる",
+      image: jaRuleCheck, alt: "申請額が29,800円で予算内のため「該当」と表示され、判定の根拠に金額と予算の両条件が並ぶ画面。", wide: true,
+      steps: [
+        "コマンドパレットから「Accounting: OKF のルールで判定」を実行します。候補が複数あれば、購入申請のノートを選びます。",
+        "申請額に 29800 と入力します。「予算内か」が未回答なら「未確定」と表示され、判定に必要な欄が強調されます。",
+        "「はい」にすると「該当」です。「判定の根拠」を開いて条件を確認します。「いいえ」にするか、申請額を 30000 に変えると「非該当」です。",
+      ],
+      tip: "候補に出ないときはノートのプロパティを type: Ontology にするか、ファイル名を ontology.md にします。単独の .jsonld ファイルも使えます。判定は端末内で行い、仕訳は作成しません。",
+    },
+    {
+      topic: "jp-tax-okf", heading: "仕訳の入力中に個人事業の税務ルールを確認する",
+      image: jaJpTax, alt: "取得価額15万円の資産について処理の候補と出典の件数が並ぶ判定画面。", wide: true,
+      steps: [
+        "帳簿管理か「設定 → Accounting」で「税務ルールを取り込む」を押します。GitHub の最新の定義と出典を Vault 直下の jp-tax-okf フォルダに保存します。",
+        "摘要に「パソコン購入」と入力し、「減価償却・少額資産を確認」を押します。取引日と、借方が1行で円建ての正の整数なら金額が入ります。取得日と1単位の取得価額を確かめます。",
+        "未確認の項目は空欄にし、判定結果の「出典」から資料を開きます。独自の定義は仕訳の「ルールで判定」から選択できます。",
+      ],
+      tip: "専門家未確認の見本です。「更新を確認」で最新版を適用します。手元の編集がある場合は更新を中止します。",
+    },
+    {
+      topic: "家事按分と申告年", heading: "事業で使う割合をパーセントで入力する",
+      image: jaShare, alt: "家事按分の業務に必要な割合に50と入力し、未回答の質問と判定結果を表示した画面。", wide: true,
+      steps: [
+        "家賃や通信費の仕訳で「家事按分を確認」を押します。帳簿管理の「税務判定」からも対象を選べます。",
+        "50% なら 50、12.5% なら 12.5 と入力します。0～100 の範囲で小数第2位まで使えます。金額の按分や仕訳の変更は行いません。",
+        "回答に応じて不要になった質問は展開できます。対象を切り替えても、画面を閉じるまでは対象別に回答を保持します。",
+        "帳簿管理の「青色申告特別控除」で対象年を確認します。取得日や対象年の範囲から外れた結果は「対象期間外」にまとまります。",
+      ],
+      tip: "事業者設定から補った値は、その判定だけ変更できます。設定や仕訳には書き戻しません。",
     },
     {
       topic: "仕訳の検索と修正", heading: "入力した仕訳を探して直す",
@@ -112,7 +176,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       topic: "定期仕訳", heading: "毎月の家賃を候補から入力する",
       image: jaMonthly, alt: "帳簿管理で2026年7月を選び、7月5日のシェアオフィスの仕訳候補を表示した例。",
       steps: [
-        "6月5日のシェアオフィス代の仕訳を開き、「翌月から毎月の定期仕訳にする」にチェックを入れて保存します。",
+        "6月5日のシェアオフィス代の仕訳を開き、「タグ・メモ・その他の設定」で「翌月から毎月の定期仕訳にする」にチェックを入れて保存します。",
         "帳簿管理で「定期仕訳の候補」を開き、7月を選びます。7月5日の候補を押し、日付や金額を確認して保存します。",
         "記帳した月は候補から外れます。元の日付が31日で、対象月に31日がない場合は月末になります。",
       ],
@@ -238,23 +302,76 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "Click New Transaction. Choose June 12, enter Pine Stationery as the payee and Notebook and pens as the narration.",
         "Debit Supplies / Consumables for the expense and credit Cash for the money spent. Enter 1200 on each side.",
-        "Optionally enter space-separated tags and links such as #office ^order-12 and a memo.",
-        "Choose from vault lets you move the file on save. The checkbox starts checked and remembers your last choice. Uncheck it to link the original in place. Upload copies a device file when you save. For example, June receipts for 2026.beancount go in 2026-receipts/06/.",
+        "Open Tags, memo & options to enter #office ^order-12, add a memo, set up a monthly draft, mark the entry incomplete or show all accounts.",
+        "Open Attachment. Choose from vault lets you move the file on save. The checkbox starts checked and remembers your last choice. Uncheck it to link the original in place. Upload copies a device file when you save. For example, June receipts for 2026.beancount go in 2026-receipts/06/.",
         "Use Fill difference on a blank amount to enter the remainder in that currency.",
-        "Check that debits and credits match, then click Save.",
+        "Check that debits and credits match, then click Save. For a new transaction, Save & next keeps just the date and opens a blank entry.",
       ],
       tip: "Use + Add to split the transaction across accounts. For a single currency, you can leave one amount blank to calculate the remainder automatically.",
     },
     {
       topic: "AI & receipts", heading: "Draft an entry with an AI plugin",
-      image: enAi, alt: "AI entry with a sample model, an attached receipt and a ¥1,200 stationery purchase ready to send.", wide: true,
+      image: enAi, alt: "AI entry with a Local LLM Hub vision model, a payment method and a receipt image ready to send.", wide: true,
       steps: [
-        "Enable LLM Hub or Gemini Helper in this vault and configure a model. On mobile, use Gemini Helper. Click AI entry & receipts in the bookkeeping pane.",
-        "Choose a model. Describe one transaction or click Attach receipt to select an image or PDF. Add details such as the payment method if needed.",
+        "Enable Local LLM Hub, LLM Hub or Gemini Helper in this vault. On mobile, use Gemini Helper.",
+        "For Local LLM Hub, start a server such as Ollama or LM Studio and configure the connection and model. Open AI entry & receipts in Bookkeeping, choose a model and check the plugin name before sending.",
+        "Describe a transaction such as a ¥1,200 cash purchase of notebooks, or attach one receipt. You can also drop a file or paste an image. Images need a vision model. For Ollama, use a PDF with selectable text.",
         "The previous model is preselected when available. Saving copies device receipts into the same folder as Upload. Start from the file menu of a vault image or PDF to link the original.",
-        "Review what will be sent and click Send and draft. Check the date, amounts, accounts and tax categories, make any corrections and click Save.",
+        "Add the payment method if needed and click Send and draft. Check the date, amounts, debit and credit accounts and tax categories, make any corrections and click Save.",
       ],
       tip: "Your text, selected file, account names, dates and currency go to the selected model. Image and PDF support depends on the model. Manual entry works without an AI plugin.",
+    },
+    {
+      topic: "Review a draft", heading: "Compare a draft with the receipt",
+      image: enReview, alt: "A ¥2,350 receipt alongside a draft with an AI estimate badge on the debit account.", wide: true,
+      steps: [
+        "Click the image to enlarge it. It appears beside the form on wide screens and above it on smaller screens. A PDF shows its filename.",
+        "Match both amounts to the total, 2350 in this example. AI estimate marks fields the model reports as inferred. If the model omits this information, the app highlights both account choices.",
+        "Check every field, correct any errors and click Save. After saving a new entry with an attachment, click Read next receipt in Bookkeeping to start another draft.",
+      ],
+      tip: "You can also drop or paste a receipt on a manual entry. Attaching a receipt alone never sends it to AI.",
+    },
+    {
+      topic: "Create an ontology", heading: "Turn a purchasing policy into rules",
+      image: enOntology, alt: "The shared Local LLM Hub and LLM Hub panel shows four matching purchase approval tests.",
+      steps: [
+        "An ontology defines which facts to enter and how to check them. To skip setup, save the purchase approval example from the README in this vault and go to Rule checks.",
+        "In Local LLM Hub or LLM Hub, choose a model that supports tool calls. Click + beside Knowledge in chat, then Create an ontology → Draft with AI.",
+        "Try this prompt. “Fast-track purchases below ¥30,000 that are within budget. Test ¥29,800 within budget, over budget and with budget unknown. Also test ¥30,000 within budget. Include expected results.”",
+        "Click Review and save. Check the conditions, expand Test ontology and click Run locally. Compare the results with your policy, enter a new note path and click Save and use in chat.",
+      ],
+      tip: "Creating a draft sends your request to the selected model. Once either plugin saves the note in your vault, Accounting can check the rules offline on its own.",
+    },
+    {
+      topic: "Rule checks", heading: "Check a purchase for fast-track approval",
+      image: enRuleCheck, alt: "An amount of ¥29,800 and a Yes answer for Within budget produce Applies. Reasoning shows both conditions.", wide: true,
+      steps: [
+        "Run Accounting: Check rules with an OKF ontology from the command palette. Choose the purchase approval note if prompted.",
+        "Enter 29800 for Amount. Leave Within budget? unanswered. The result is Undecided and the missing field is highlighted.",
+        "Choose Yes to see Applies. Expand Reasoning to check both conditions. Choose No or change the amount to 30000 to see Does not apply.",
+      ],
+      tip: "If your note is missing, set its type property to Ontology or name it ontology.md. Standalone .jsonld files also work. The check runs locally and creates no ledger entries.",
+    },
+    {
+      topic: "jp-tax-okf", heading: "Check Japanese tax rules while entering a transaction",
+      image: enJpTax, alt: "Options and source counts for an asset costing ¥150,000.", wide: true,
+      steps: [
+        "Extract the ZIP from takeshy/jp-tax-okf into your vault. Keep the sources folder beside ontology.md. The Japanese interface also offers install and update buttons in Bookkeeping and Accounting settings.",
+        "Click Check rules in the entry form. Choose jp-tax-okf/ontology.md if prompted. The Japanese rules cover assets, expenses, mixed household and business use, and blue return deductions.",
+        "For an asset, check the suggested date and per-unit cost. The cost comes from a single positive whole-yen debit.",
+        "Leave unknowns blank. Expand Sources to open the cited texts. Your entry stays unchanged.",
+      ],
+      tip: "This sample has not received professional review. Check the dates and scope in ontology.md and update the rules and sources together.",
+    },
+    {
+      topic: "Business use", heading: "Enter a business use percentage",
+      image: enShare, alt: "Business use set to 50% for a mixed household and business expense.", wide: true,
+      steps: [
+        "In the Japanese sample rules, select the mixed expense subject. Enter 50 for 50% or 12.5 for 12.5%. Use up to two decimal places from 0 to 100.",
+        "Questions that no longer affect the result fold away. Expand them if needed. Switch subjects without losing answers while the dialog is open.",
+        "Checks outside the acquisition date or filing year appear under Outside the selected period. Review the sources before relying on a result.",
+      ],
+      tip: "The Japanese interface offers shortcuts for common transactions and optional vault defaults for blue return status and employee count. Changes in the dialog leave the entry and defaults unchanged.",
     },
     {
       topic: "Journal", heading: "Find and correct a transaction",
@@ -272,7 +389,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       topic: "Monthly drafts", heading: "Record monthly rent from a draft",
       image: enMonthly, alt: "Bookkeeping showing one July 2026 draft for Shared office on July 5.",
       steps: [
-        "Open the June 5 rent entry for Shared office. Check Suggest monthly from next month and save.",
+        "Open the June 5 rent entry for Shared office. Open Tags, memo & options, check Suggest monthly from next month and save.",
         "Expand Monthly drafts in Bookkeeping and choose July. Open the July 5 draft, check the date and amount, then save.",
         "Saved months drop out of the list. If the original date was the 31st, the draft uses the last day of shorter months.",
       ],

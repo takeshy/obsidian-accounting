@@ -190,6 +190,46 @@
 .accounting-settings { width: 100%; max-width: 560px; min-width: 0; padding: 16px; }
 .accounting-settings .accounting-link { white-space: nowrap; }
 .accounting-settings .accounting-form > :is(input, select) { width: 100%; min-width: 0; }
+.accounting-jp-tax { margin-top: 22px; padding: 14px; border: 1px solid var(--ac-border); border-radius: 10px; }
+.accounting-jp-tax .accounting-panel-header { justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.accounting-jp-tax .accounting-panel-header span { font-size: 12px; color: var(--ac-muted); }
+.accounting-jp-tax p { margin: 8px 0 12px; color: var(--ac-muted); }
+.accounting-jp-tax [role="status"]:not(:empty) { margin-top: 10px; color: var(--ac-good); }
+.accounting-jp-tax [role="status"].is-error { color: var(--ac-bad); }
+.accounting-jp-tax { font-size: 13px; background: var(--ac-surface); }
+.accounting-panel .accounting-jp-tax { margin: 16px 0; }
+.accounting-jp-tax details, .accounting-tax-profile, .accounting-rule-period { margin-top: 14px; }
+.accounting-jp-tax summary { color: var(--ac-muted); font-size: 12px; }
+:is(.accounting-jp-tax, .accounting-option, .accounting-tax-profile, .accounting-rule-period) summary { cursor: pointer; }
+.accounting-tax-profile small { display: block; margin-top: 8px; color: var(--ac-muted); }
+.accounting-rule-links { margin-top: 10px; }
+.accounting-panel .accounting-year { flex-wrap: wrap; gap: 4px; }
+.accounting-option { padding-block: 9px; border-bottom: 1px solid var(--ac-border); font-size: 13px; }
+.accounting-option summary small { display: block; margin: 4px 0 0 16px; color: var(--ac-muted); }
+.accounting-option .accounting-form { margin-top: 8px; }
+.accounting-inferred {
+  font-size: 11px; font-weight: 600; margin-inline-start: 7px; padding: 2px 6px;
+  border-radius: 5px; background: color-mix(in srgb, var(--text-warning) 14%, transparent);
+  color: var(--text-warning);
+}
+.accounting-review { margin: 10px 0; font-size: 13px; color: var(--ac-muted); }
+.accounting-ai .accounting-ai-file { border: 1px dashed var(--background-modifier-border-hover); border-radius: 8px; padding: 12px; }
+.accounting-ai-file small { flex-basis: 100%; margin: 0; }
+:is(.accounting-ai, .accounting-journal) button.accounting-preview {
+  width: 100%; height: auto; padding: 6px; border: 1px solid var(--background-modifier-border);
+  border-radius: 9px; box-shadow: none; background: var(--background-secondary); cursor: zoom-in;
+}
+.accounting-preview img { width: 100%; max-height: 208px; object-fit: contain; }
+.accounting-preview[aria-expanded="true"] img { max-height: none; cursor: zoom-out; }
+.accounting-review-grid > .accounting-preview { margin-top: 12px; }
+.accounting-review-grid > .accounting-form { min-width: 0; }
+@container entry (min-width: 650px) {
+  .accounting-review-grid:has(.accounting-preview) {
+    display: grid; grid-template-columns: 2fr 3fr; gap: 18px; align-items: start;
+  }
+  .accounting-review-grid .accounting-preview { position: sticky; top: 10px; }
+  .accounting-review-grid .accounting-preview img { max-height: 65vh; }
+}
 .accounting-btn, .accounting-link, .accounting-icon-btn, .accounting-error-action {
   display: inline-flex;
   align-items: center;
@@ -723,7 +763,6 @@
   .accounting-stat-label, .accounting-tools button { font-size: 11px; }
   .accounting-panel .accounting-entry .accounting-btn { font-size: 12px; padding: 6px 3px; gap: 4px; }
   .accounting-recent-txn-item { gap: 7px; padding: 11px 9px; }
-  .accounting-posting-row:has(select:nth-child(3)) select:first-child { flex-basis: 100%; }
 }
 @container entry (max-width: 300px) {
   .accounting-entry { grid-template-columns: 1fr 1.2fr; }
@@ -792,7 +831,7 @@
 }
 .accounting-guide nav button {
   width: 100%;
-  padding: 8px 12px;
+  padding: 6px 12px;
   gap: 12px;
   justify-content: start;
   text-align: start;
@@ -941,7 +980,6 @@
 }
 .accounting-remember, .accounting-embed > small { display: block; font-size: 12px; color: var(--ac-muted); }
 .accounting-attachment { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 7px; }
-.accounting-attachment > span { font-size: 12px; font-weight: 550; color: var(--ac-muted); }
 .accounting-attachment small { display: block; color: var(--ac-muted); font-size: 11px; }
 .accounting-attachment .accounting-actions { margin: 0; }
 .accounting-attachment .accounting-actions button { flex: 1 0 auto; max-width: 100%; white-space: normal; }
@@ -963,8 +1001,21 @@
 .accounting-embed > small { margin-bottom: 10px; }
 /* Rule check (OKF ontology) */
 .accounting-rule-modal { width: min(720px, 92vw); }
-.accounting-rule-check { display: flex; flex-direction: column; gap: 12px; }
-.accounting-rule-fields { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 8px 12px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; }
+.accounting-rule-check {
+  --ac-field: var(--background-modifier-border-hover);
+  --ac-surface: var(--background-primary);
+  --ac-muted: var(--text-muted);
+  --ac-text: var(--text-normal);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.accounting-rule-check .accounting-form { min-width: 0; }
+.accounting-rule-check .accounting-form :is(input, select) { width: 100%; min-width: 0; }
+.accounting-rule-check .accounting-link { grid-column: 1 / -1; color: var(--text-accent); white-space: normal; height: auto; }
+.accounting-journal .is-inferred { outline: 2px solid var(--ac-warn); outline-offset: 1px; }
+@container entry (max-width: 500px) {
+  .accounting-posting-row:has(select:nth-child(3)) select:first-child { flex-basis: 100%; }
+}
+.accounting-rule-fields { border: 1px solid var(--background-modifier-border); border-radius: 8px; min-width: 0; padding: 8px 12px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px 16px; }
 .accounting-rule-fields legend { padding: 0 4px; font-weight: 600; }
 .accounting-rule-missing { outline: 2px solid var(--color-orange); outline-offset: 1px; }
 .accounting-rule-needed { color: var(--color-orange); font-size: var(--font-ui-smaller); }

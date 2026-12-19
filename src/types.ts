@@ -199,6 +199,8 @@ export type ReportType = "comparison" | "dashboard" | "journal" | "balance_sheet
 
 /** Plugin settings */
 export interface AccountingSettings {
+  /** Optional defaults for the Japanese tax rule form in this vault. */
+  taxProfile?: { blueReturn?: boolean; employees?: number };
   /** Default currency */
   defaultCurrency: string;
   /** Date format for display */

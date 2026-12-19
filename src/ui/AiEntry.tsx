@@ -3,12 +3,14 @@ import { createRoot } from "preact/compat/client";
 import { App, Modal, Platform, type TFile, arrayBufferToBase64 } from "obsidian";
 import { Draft, JournalContext, requestDraft } from "../ai/journal";
 import { AiProvider, Model, Receipt, providerName, usableModel } from "../ai/providers";
-import { t } from "../i18n";
+import { t, tFormat } from "../i18n";
 import { formats, loadReceipt, receiptExtension } from "../receipts";
 import { notifyError } from "./notice";
+import { ReceiptPreview, receiptEvents } from "./ReceiptPreview";
 import { Icon } from "./Icon";
 
 interface Props {
+  nextReceipt?: boolean;
   providers: AiProvider[];
   context: JournalContext;
   onDraft: (draft: Draft, file?: File, source?: TFile) => void;
@@ -49,7 +51,7 @@ export function AiEntry(props: Props & { app: App }) {
   }
   return (
     <button className="accounting-btn accounting-ai-entry" onClick={open}>
-      <Icon name="sparkles" />{t("ai.title")}
+      <Icon name="sparkles" />{t(props.nextReceipt ? "ai.next" : "ai.title")}
     </button>
   );
 }
@@ -68,21 +70,31 @@ function AiForm({ app, providers, context, onDraft, close, source, lastModel, re
   const [original, setOriginal] = React.useState(source);
   const [models, setModels] = React.useState<Choice[]>();
   const [model, setModel] = React.useState("");
+  const choice = model === "" ? undefined : models?.[Number(model)];
   const [input, setInput] = React.useState("");
   const [file, setFile] = React.useState<File>();
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const description = React.useRef<HTMLTextAreaElement>(null);
   const picker = React.useRef<HTMLInputElement>(null);
   const camera = React.useRef<HTMLInputElement>(null);
   function choose(input: HTMLInputElement) {
     const selected = input.files?.[0];
     input.value = "";
     if (!selected) return;
+    try {
+      receiptExtension(selected);
+      attach(selected);
+    } catch (err) { setError(err instanceof Error ? err.message : t("ai.fileError")); }
+  }
+  function attach(selected: File) {
+    setOriginal(undefined);
     setFile(selected);
     setError("");
   }
   const request = React.useRef<AbortController | null>(null);
   React.useLayoutEffect(() => {
+    description.current?.focus();
     let mounted = true;
     void Promise.all(providers.map(provider => provider.listModels().then(
       items => items.filter(m => usableModel(provider, m, Platform.isMobile)).map(model => ({ provider, model })),
@@ -105,7 +117,7 @@ function AiForm({ app, providers, context, onDraft, close, source, lastModel, re
   }, [providers]);
 
   async function generate() {
-    if (!model || request.current || (!file && !original && !input.trim())) return;
+    if (!choice || request.current || (!file && !original && !input.trim())) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -114,8 +126,6 @@ function AiForm({ app, providers, context, onDraft, close, source, lastModel, re
       const selected = original ? await loadReceipt(app.vault, original) : file;
       const receipt = selected && await readReceipt(selected);
       if (controller.signal.aborted) return;
-      const choice = models?.[Number(model)];
-      if (!choice) return;
       const draft = await requestDraft(choice.provider, choice.model.id, context, input, receipt, controller.signal);
       if (!controller.signal.aborted) {
         void remember(choice.provider.id + ":" + choice.model.id).catch(notifyError);
@@ -132,7 +142,7 @@ function AiForm({ app, providers, context, onDraft, close, source, lastModel, re
   }
 
   return (
-    <div className="accounting-ai">
+    <div className="accounting-ai" {...receiptEvents(attach, err => setError(err.message), busy)}>
       <label>{t("ai.model")}
         <select value={model} disabled={busy || !models?.length} onChange={e => setModel(e.currentTarget.value)}>
           <option value="">{models ? t("ai.select") : t("ai.loading")}</option>
@@ -141,26 +151,28 @@ function AiForm({ app, providers, context, onDraft, close, source, lastModel, re
       </label>
       {models?.length === 0 && <div role="alert">{t("ai.noModels")}</div>}
       <label>{t("ai.description")}
-        <textarea rows={3} value={input} placeholder={t("ai.example")} disabled={busy}
+        <textarea ref={description} rows={3} value={input} placeholder={t("ai.example")} disabled={busy}
           onChange={e => setInput(e.currentTarget.value)} />
       </label>
       <input type="file" hidden ref={picker} accept={Array.from(formats.keys()).join(",")}
         onChange={e => choose(e.currentTarget)} />
       {Platform.isMobile && <input type="file" hidden ref={camera} capture="environment"
         accept="image/jpeg,image/png,image/webp" onChange={e => choose(e.currentTarget)} />}
+      <ReceiptPreview app={app} value={original?.path ?? file ?? ""} />
       <div className="accounting-ai-file">
+        <small>{t("receipt.drop")}</small>
         {file || original ? <><span>{original?.path ?? file?.name}</span><button disabled={busy} onClick={() => { setOriginal(undefined); setFile(undefined); }}>{t("ai.remove")}</button></>
           : <>
             <button disabled={busy} onClick={() => picker.current?.click()}>{t("ai.attach")}</button>
             {Platform.isMobile && <button disabled={busy} onClick={() => camera.current?.click()}>{t("receipt.camera")}</button>}
           </>}
       </div>
-      <small>{t("ai.formats")} {file && t("receipt.save")}</small>
-      <p>{t("ai.privacy")}</p>
+      <small>{t(choice?.provider.id === "local-llm-hub" ? "ai.localFormats" : "ai.formats")} {file && t("receipt.save")}</small>
+      <p>{tFormat("ai.privacy", choice ? providerName(choice.provider) : t("ai.selectedPlugin"))}</p>
       {error && <div role="alert">{error}</div>}
       <div className="accounting-ai-actions">
         <button onClick={close}>{t("cancel")}</button>
-        <button className="mod-cta" disabled={busy || !model || (!file && !original && !input.trim())} onClick={() => void generate()}>
+        <button className="mod-cta" disabled={busy || !choice || (!file && !original && !input.trim())} onClick={() => void generate()}>
           {busy ? t("ai.generating") : t("ai.generate")}
         </button>
       </div>

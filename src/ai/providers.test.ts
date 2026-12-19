@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { Plugin } from "obsidian";
-import { AiProviders, usableModel, type AiProvider } from "./providers";
+import { AiProviders, providerName, usableModel, type AiProvider } from "./providers";
 
 function setup(existing: AiProvider[]) {
   const events = new Map<string, (value: unknown) => void>();
@@ -44,15 +44,29 @@ it("discovers existing and newly enabled adapters and ignores stale cleanup on r
   expect(hub.listModels).not.toHaveBeenCalled();
 });
 
-it("keeps LLM Hub and Gemini Helper side by side", () => {
+it("keeps both Hub plugins and Gemini Helper independent across load and unload", () => {
   const hub: AiProvider = { id: "llm-hub", protocolVersion: 1, listModels: vi.fn(), streamText: vi.fn() };
+  const local: AiProvider = { ...hub, id: "local-llm-hub" };
   const gemini: AiProvider = { id: "gemini-helper", protocolVersion: 1, listModels: vi.fn(), streamText: vi.fn() };
-  const { connection, register, remove } = setup([gemini]);
-  expect(connection.snapshot()).toEqual([gemini]);
+  const { connection, register, remove } = setup([gemini, local]);
+  expect(connection.snapshot()).toEqual([local, gemini]);
   register(hub);
-  expect(connection.snapshot()).toEqual([hub, gemini]);
+  expect(connection.snapshot().map(providerName)).toEqual(["LLM Hub", "Local LLM Hub", "Gemini Helper"]);
   remove({ id: hub.id, integration: hub });
+  expect(connection.snapshot()).toEqual([local, gemini]);
+  remove({ id: local.id, integration: local });
   expect(connection.snapshot()).toEqual([gemini]);
+  register(local);
+  expect(connection.snapshot()).toEqual([local, gemini]);
+});
+
+it("accepts native Local LLM Hub IDs only on desktop", () => {
+  const local = { id: "local-llm-hub" } as AiProvider;
+  for (const id of ["llama3.2-vision:11b", "qwen/qwen3-vl-4b", "local-model"]) {
+    expect(usableModel(local, { id, name: id }, false)).toBe(true);
+    expect(usableModel(local, { id, name: id }, true)).toBe(false);
+  }
+  for (const id of ["", "  ", "cli:codex"]) expect(usableModel(local, { id, name: id }, false)).toBe(false);
 });
 
 it("offers chat models only, and LLM Hub local models only on desktop", () => {

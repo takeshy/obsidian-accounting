@@ -16,6 +16,14 @@ const result = {
 };
 const raw = JSON.stringify(result);
 
+it("limits AI hints to known fields and always marks a default date", () => {
+  const draft = parseDraft(JSON.stringify({ ...result, date: undefined, inferred: ["credit", "credit", "invalid", 5] }), context);
+  expect(draft.inferred).toEqual(["credit", "date"]);
+  expect(draft.date).toBe(context.defaultDate);
+  expect(parseDraft(raw, context).inferred).toEqual(["debit", "credit"]);
+  expect(parseDraft(JSON.stringify({ ...result, inferred: [] }), context).inferred).toEqual([]);
+});
+
 describe("AI entry validation", () => {
   it("reads fenced JSON, exact split amounts and optional tax categories", () => {
     const value = JSON.stringify({ ...result,
@@ -71,6 +79,33 @@ it("sends one message with only the selected receipt and necessary account infor
   expect(req.messages).toEqual([{ role: "user", content: "paid cash", attachments: [receipt] }]);
   expect(req.systemPrompt).toContain("Expenses:Supplies");
   expect(req.systemPrompt).not.toContain("SECRET");
+});
+
+it.each([
+  { input: "Paper, 1200 yen in cash", receipt: undefined },
+  { input: "", receipt: { name: "receipt.png", type: "image", mimeType: "image/png", data: "aW1hZ2U=" } },
+  { input: "Paid cash", receipt: { name: "receipt.pdf", type: "pdf", mimeType: "application/pdf", data: "cGRm" } },
+] as const)("drafts via Local LLM Hub with native model IDs and optional receipts %j", async ({ input, receipt }) => {
+  const stream = vi.fn<AiProvider["streamText"]>(async ({ onChunk }) => {
+    onChunk(raw.slice(0, 30));
+    onChunk(raw.slice(30));
+  });
+  const local: AiProvider = { ...provider(stream), id: "local-llm-hub" };
+  const draft = await requestDraft(local, "vision:4b", context, input, receipt, new AbortController().signal);
+  expect(draft.debit[0].account).toBe("Expenses:Supplies");
+  const [req] = stream.mock.calls[0];
+  expect(req.modelId).toBe("vision:4b");
+  expect(req.messages).toEqual([{
+    role: "user", content: input || expect.stringMatching(/\S/), attachments: receipt ? [receipt] : undefined,
+  }]);
+});
+
+it("keeps account examples out of the prompt when those IDs are unavailable", async () => {
+  const stream = vi.fn<AiProvider["streamText"]>(async ({ onChunk }) => onChunk(raw));
+  const accounts = context.accounts.map(a => a.name === "Expenses:Supplies" ? { ...a, currencies: ["USD"] } : a);
+  await expect(requestDraft(provider(stream), "model", { ...context, accounts }, "paper", undefined,
+    new AbortController().signal)).rejects.toThrow();
+  expect(stream.mock.calls[0][0].systemPrompt).not.toContain("Expenses:Supplies");
 });
 
 it("does not submit cancelled input or apply a late response", async () => {

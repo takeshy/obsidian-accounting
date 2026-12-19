@@ -9,10 +9,12 @@ import { BankRule, mergeRules } from "./core/suggestions";
 import { ReportBlock } from "./ui/ReportBlock";
 import { AiProviders } from "./ai/providers";
 import { createFiscalLedger, getFiscalYear, getFiscalYearFileName } from "./core/fiscal";
+import type { RuleEntry } from "./core/rule-entry";
 import { localDate } from "./format";
 import { format } from "./core/formatter";
 import { getDefaultTemplates } from "./core/templates";
 import { GuideModal } from "./guide/GuideModal";
+import { JpTaxInstaller, type JpTaxInstallation } from "./jp-tax";
 import { setLanguage, t } from "./i18n";
 import { LedgerSession, type LedgerDocument } from "./session";
 import { LedgerContext, StoreState } from "./store";
@@ -22,7 +24,7 @@ import { Icon } from "./ui/Icon";
 import { MainView } from "./ui/MainView";
 import { notifyError } from "./ui/notice";
 import { findOntologyDocuments, OntologyPicker, RuleCheckModal } from "./ui/RuleCheckModal";
-import { SettingsPanel } from "./ui/SettingsPanel";
+import { JpTaxPanel, SettingsPanel } from "./ui/SettingsPanel";
 
 const VIEW = "accounting-ledger";
 const SIDEBAR = "accounting-bookkeeping";
@@ -31,6 +33,7 @@ const label = (en: string, ja: string) => getLanguage().startsWith("ja") ? ja : 
 
 interface Preferences {
   accountingSettings: AccountingSettings;
+  jpTax?: JpTaxInstallation;
   journalTemplates: JournalTemplate[];
   lastModel?: string;
   moveAttachments: boolean;
@@ -49,6 +52,7 @@ class LedgerPicker extends FuzzySuggestModal<TFile> {
 
 export default class AccountingPlugin extends Plugin {
   readonly ai = new AiProviders();
+  jpTax!: JpTaxInstaller;
   private preferences!: Preferences;
   private writes: Promise<void> = Promise.resolve();
   private listeners = new Set<() => void>();
@@ -77,11 +81,13 @@ export default class AccountingPlugin extends Plugin {
     const data = await this.loadData() as Partial<Preferences> | null;
     this.preferences = {
       accountingSettings: { ...DEFAULT_SETTINGS, ...data?.accountingSettings },
+      jpTax: data?.jpTax,
       lastModel: data?.lastModel,
       moveAttachments: data?.moveAttachments !== false,
       bankRules: data?.bankRules ?? [],
       journalTemplates: data?.journalTemplates ?? getDefaultTemplates(),
     };
+    this.jpTax = new JpTaxInstaller(this.app, data?.jpTax, record => this.storage.set("jpTax", record));
     this.ai.connect(this);
     this.registerMarkdownCodeBlockProcessor("accounting", (source, el, ctx) => {
       ctx.addChild(new ReportBlock(el, this.app.vault, source, this.snapshot, this.subscribe));
@@ -239,16 +245,26 @@ export default class AccountingPlugin extends Plugin {
     this.guide = new GuideModal(this.app, () => { this.guide = undefined; });
     this.guide.open();
   };
-  checkRules() {
-    const files = findOntologyDocuments(this.app);
+  checkTax = (entry?: RuleEntry) => this.checkRules(entry, true);
+  checkRules(entry?: RuleEntry, taxOnly = false) {
+    const files = taxOnly ? [this.jpTax.file].filter((file): file is TFile => !!file) : findOntologyDocuments(this.app);
+    const open = (file: TFile) => { void RuleCheckModal.open(this.app, file, entry, this.preferences.accountingSettings.taxProfile).catch(notifyError); };
     if (files.length === 0) {
-      new Notice(label(
-        "No ontology found. Add a .jsonld file or a note with a jsonld block and the property type: Ontology.",
-        "オントロジーが見つかりません。Vault に .jsonld ファイルを置くか、type: Ontology のノートに jsonld コードブロックを追加してください。",
-      ));
+      if (!getLanguage().startsWith("ja")) {
+        new Notice("No ontology found. Add a .jsonld file or a note with a jsonld block and the property type: Ontology.");
+        return;
+      }
+      const modal = new Modal(this.app);
+      modal.setTitle(t("txn.checkRules"));
+      const root = createRoot(modal.contentEl);
+      modal.onClose = () => root.unmount();
+      root.render(<div className="accounting-settings">
+        {taxOnly ? "初回は税務ルールを取り込み、続けて「税務判定」を押してください。" : "Vault に判定用の定義がありません。お持ちの .jsonld ファイルや ontology.md を置くか、次の見本を取り込めます。"}
+        <JpTaxPanel installer={this.jpTax} onCheck={file => { modal.close(); open(file); }} />
+      </div>);
+      modal.open();
       return;
     }
-    const open = (file: TFile) => { void RuleCheckModal.open(this.app, file).catch(notifyError); };
     if (files.length === 1) open(files[0]);
     else new OntologyPicker(this.app, files, open).open();
   }
@@ -456,6 +472,8 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
     saveLedger: (next: LedgerData) => session.save(doc, next, plugin.snapshot().accountingSettings.decimalPlaces),
   };
   const api = {
+    jpTax: plugin.jpTax, checkTax: plugin.checkTax,
+    checkRules: (entry: RuleEntry) => plugin.checkRules(entry),
     lastModel: prefs.lastModel,
     moveAttachments: prefs.moveAttachments,
     bankRules: prefs.bankRules.filter(rule => rule.ledger === file.path),
@@ -501,7 +519,10 @@ class AccountingTab extends PluginSettingTab {
   getSettingDefinitions(): SettingDefinitionItem[] {
     return [{
       name: t("plugin.name"),
-      aliases: ["defaultCurrency", "dateFormat", "decimalPlaces", "directory", "fiscalYearStart"].map(key => t("settings." + key)),
+      aliases: [
+        ...["defaultCurrency", "dateFormat", "decimalPlaces", "directory", "fiscalYearStart"].map(key => t("settings." + key)),
+        ...(getLanguage().startsWith("ja") ? ["jp-tax-okf", "税務ルール", "オントロジー"] : []),
+      ],
       render: setting => {
         setting.settingEl.empty();
         const root = createRoot(setting.settingEl.createDiv("accounting-settings-root"));

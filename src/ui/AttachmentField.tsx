@@ -40,7 +40,6 @@ export function AttachmentField({ app, value, onChange, disabled, moveDefault, r
   }
 
   return <div className="accounting-attachment" role="group" aria-label={t("txn.document")}>
-    <span>{t("txn.document")}</span>
     {value && <div className="accounting-receipt">
       <div>
         <strong>{typeof value === "string" ? value : "move" in value ? value.path : value.name}</strong>

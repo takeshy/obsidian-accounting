@@ -1,9 +1,13 @@
 import type { EventRef, Plugin } from "obsidian";
 
-// LLM Hub and Gemini Helper publish an attachment-capable v1 adapter on these
-// workspace events, even when Discussion Hub isn't installed. LLM Hub runs on
-// desktop only; Gemini Helper also runs on mobile.
-export type ProviderId = "llm-hub" | "gemini-helper";
+// These plugins publish attachment-capable adapters even without Discussion Hub.
+const names = {
+  "llm-hub": "LLM Hub",
+  "local-llm-hub": "Local LLM Hub",
+  "gemini-helper": "Gemini Helper",
+};
+export type ProviderId = keyof typeof names;
+const supported = Object.keys(names) as ProviderId[];
 export interface Model { id: string; name: string }
 export interface Receipt { name: string; mimeType: string; type: "image" | "pdf"; data: string }
 export interface AiProvider {
@@ -20,14 +24,14 @@ export interface AiProvider {
   }): Promise<void>;
 }
 
-const supported: readonly ProviderId[] = ["llm-hub", "gemini-helper"];
-const names: Record<ProviderId, string> = { "llm-hub": "LLM Hub", "gemini-helper": "Gemini Helper" };
 export const providerName = (provider: AiProvider) => names[provider.id];
 
 // Keep only models that answer through a chat endpoint, never an agent CLI.
 // LLM Hub's local models need the desktop app.
 export function usableModel(provider: AiProvider, model: Model, mobile: boolean) {
   if (provider.id === "gemini-helper") return true;
+  // Local LLM Hub lists the server's own model IDs, including tags such as qwen:4b.
+  if (provider.id === "local-llm-hub") return !mobile && !!model.id.trim() && !model.id.startsWith("cli:");
   return model.id.startsWith("api:") || (!mobile && model.id.startsWith("local-llm:"));
 }
 

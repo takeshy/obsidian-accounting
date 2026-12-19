@@ -8,7 +8,7 @@ import type { BankRule } from "../core/suggestions";
 import { canSaveOccurrence, formPostings, monthlyDrafts, occurrenceKey, possibleDuplicate, remainingAmount, scheduleKey, withSchedule } from "../core/workflows";
 import { AiEntry } from "./AiEntry";
 import { App, Notice } from "obsidian";
-import { t, tFormat, tAccount } from "../i18n";
+import { getLanguage, t, tFormat, tAccount } from "../i18n";
 import { useDisplayDate, useStore } from "../store";
 import {
   Transaction,
@@ -51,6 +51,11 @@ import { getTxnMeta, mergeTransactionMetadata, parseTagsAndLinks } from "../core
 import { amountFields, decimalAmount } from "../core/amount";
 import { notifyError } from "./notice";
 import { formatLedgerErrorMessage } from "../core/diagnostics";
+import type { Draft, DraftField } from "../ai/journal";
+import type { JpTaxInstaller } from "../jp-tax";
+import { JpTaxPanel } from "./SettingsPanel";
+import { ReceiptPreview, receiptEvents } from "./ReceiptPreview";
+import { taxSuggestion, taxSubjects, ruleEntry, type RuleEntry } from "../core/rule-entry";
 
 interface PluginAPI {
   app: App;
@@ -66,6 +71,9 @@ interface PluginAPI {
   exportCsv(name: string, content: string): Promise<void>;
   openLedger: () => void;
   openGuide: () => void;
+  jpTax: JpTaxInstaller;
+  checkTax: (entry?: RuleEntry) => void;
+  checkRules: (entry: RuleEntry) => void;
   createYear(year: number, ledger: LedgerData): Promise<void>;
 }
 
@@ -87,6 +95,19 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   // Existing attachments are paths. A local file is only copied on Save.
   const [attachment, setAttachment] = React.useState<Attachment>("");
 
+  const [aiDraft, setAiDraft] = React.useState<Draft>();
+  const [nextReceipt, setNextReceipt] = React.useState(false);
+  const [showOptions, setShowOptions] = React.useState(false);
+  const [showAttachment, setShowAttachment] = React.useState(false);
+  const journal = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    if (view === "addTransaction") journal.current?.focus({ preventScroll: true });
+  }, [view]);
+  React.useLayoutEffect(() => {
+    if (attachment) setShowAttachment(true);
+  }, [attachment]);
+  const dateInput = React.useRef<HTMLInputElement>(null);
+  const japanese = getLanguage().startsWith("ja");
   const [saving, setSaving] = React.useState(false);
   const [monthly, setMonthly] = React.useState(false);
   const [occurrence, setOccurrence] = React.useState<string>();
@@ -157,6 +178,11 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   }, [store.editingTxnId, store.copyTxnId]);
 
   function loadForm(txn: Transaction, copy: boolean, date = defaultDate, key?: string) {
+    setAiDraft(undefined);
+    setShowAllAccounts(false);
+    setShowOptions(!!(txn.tags.length || txn.links.length || getTxnMeta(txn.metadata, "note")
+      || txn.flag === "!" || (!copy && getTxnMeta(txn.metadata, scheduleKey))));
+    setShowAttachment(false);
     setEditingId(copy ? null : txn.id);
     setMonthly(!copy && !!getTxnMeta(txn.metadata, scheduleKey));
     setOccurrence(key);
@@ -243,7 +269,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     setter((prev) => prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx));
   }
 
-  async function handleSubmitTransaction() {
+  async function handleSubmitTransaction(next: boolean) {
     if (!ledger) return;
 
     const original = ledger.transactions.find((t) => t.id === editingId);
@@ -312,15 +338,24 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
       }
     }
 
-    // Reset form
-    setEditingId(null);
-    setTxnPayee("");
-    setTxnNarration("");
-    setTxnNote("");
-    setAttachment("");
-    setDebitEntries([emptyEntry()]);
-    setCreditEntries([emptyEntry()]);
-    setView("main");
+    setNextReceipt(!!attachment && !editingId);
+    prefillForm(txnDate, "", "", [], []);
+    if (next) {
+      window.requestAnimationFrame(() => {
+        dateInput.current?.focus();
+        dateInput.current?.scrollIntoView({ block: "center" });
+      });
+    } else setView("main");
+  }
+
+  function submit(next: boolean) {
+    if (saving) return;
+    setSaving(true);
+    void handleSubmitTransaction(next).catch(notifyError).finally(() => setSaving(false));
+  }
+
+  function guess(field: DraftField, unchanged: boolean) {
+    return unchanged && aiDraft?.inferred?.includes(field) && <span className="accounting-inferred">{t("ai.guess")}</span>;
   }
 
   /** Filter accounts by side: debit=Expenses+Assets, credit=Assets+Liabilities+Income */
@@ -337,10 +372,11 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     const accounts = ledger.accounts.filter(a => allowed.has(a) || entries.some(e => e.account === a.name));
     return (
       <div className="accounting-posting-group">
-        <h4>{label}</h4>
+        <h4>{label}{guess(side, entries.some((e, i) => aiDraft?.[side][i]?.account === e.account))}</h4>
         {entries.map((e, i) => (
           <div key={i} className="accounting-posting-row">
             <select
+              className={aiDraft?.inferred?.includes(side) && aiDraft[side][i]?.account === e.account ? "is-inferred" : undefined}
               value={e.account}
               onChange={(ev) => handleEntryChange(side, i, "account", ev.currentTarget.value)}
             >
@@ -352,6 +388,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
             <input
               type="number"
               step="any"
+              className={aiDraft?.inferred?.includes("amount") && aiDraft[side][i]?.amount === e.amount ? "is-inferred" : undefined}
               value={e.amountInput ?? e.amount ?? ""}
               onChange={(ev) => handleEntryChange(side, i, "amount", ev.currentTarget.value)}
               placeholder={t("amount")}
@@ -364,6 +401,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
               }}>{t("txn.difference")}</button>}
             {isTaxRelevantAccount(e.account) && (
               <select
+                className={aiDraft?.inferred?.includes("taxCategory") && e.taxCategory && aiDraft[side][i]?.taxCategory === e.taxCategory ? "is-inferred" : undefined}
                 value={e.taxCategory || ""}
                 onChange={(ev) => handleEntryChange(side, i, "taxCategory", ev.currentTarget.value)}
               >
@@ -637,6 +675,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     debits: PostingEntry[],
     credits: PostingEntry[],
   ) {
+    setAiDraft(undefined);
+    setShowOptions(false);
+    setShowAttachment(false);
+    setShowAllAccounts(false);
     setTxnDate(date);
     setTxnPayee(payee);
     setTxnNarration(narration);
@@ -696,82 +738,106 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   // --- Render ---
 
   if (view === "addTransaction") {
+    const subject = japanese && taxSuggestion(txnPayee + " " + txnNarration, debitEntries);
+    const entry = () => ruleEntry(txnDate, debitEntries, settings.defaultCurrency);
     return (
-      <div className="accounting-panel">
+      <div className="accounting-panel accounting-journal" ref={journal} tabIndex={-1}
+        {...receiptEvents(setAttachment, notifyError, saving)}>
         <h3>{editingId ? t("txn.edit") : t("txn.new")}</h3>
-        <div className="accounting-form">
-          <label>{t("date")}</label>
-          <input type="date" value={txnDate} onChange={(e) => setTxnDate(e.currentTarget.value)} />
+        {aiDraft && <p className="accounting-review">{t("ai.review")}</p>}
+        <div className="accounting-review-grid">
+          <ReceiptPreview app={api.app} value={attachment} />
+          <div className="accounting-form">
+            <label>{t("date")}{guess("date", txnDate === aiDraft?.date)}</label>
+            <input ref={dateInput} type="date" value={txnDate} onChange={(e) => setTxnDate(e.currentTarget.value)} />
 
-          <label>{t("txn.payee")}</label>
-          <AutocompleteInput
-            value={txnPayee}
-            onChange={setTxnPayee}
-            suggestions={ledger ? collectPayees(ledger).map((c) => c.label) : []}
-            placeholder={t("txn.payee")}
-          />
-
-          <label>{t("txn.narration")}</label>
-          <AutocompleteInput
-            value={txnNarration}
-            onChange={setTxnNarration}
-            suggestions={ledger ? collectNarrations(ledger, txnPayee || undefined).map((c) => c.label) : []}
-            placeholder={t("txn.narration")}
-          />
-
-          <label>{t("txn.markers")}</label>
-          <input type="text" value={txnMarkers} onChange={e => setTxnMarkers(e.currentTarget.value)}
-            placeholder="#travel ^trip-2026" />
-
-          <label>{t("txn.note")}</label>
-          <input
-            type="text"
-            value={txnNote}
-            onChange={(e) => setTxnNote(e.currentTarget.value)}
-            placeholder={t("txn.note")}
-          />
-
-          <AttachmentField app={api.app} moveDefault={api.moveAttachments}
-            rememberMove={move => { void api.storage.set("moveAttachments", move).catch(notifyError); }}
-            value={attachment} onChange={setAttachment} disabled={saving} />
-          {!occurrence && !getTxnMeta(ledger.transactions.find(txn => txn.id === editingId)?.metadata, occurrenceKey) && <label>
-            <input type="checkbox" checked={monthly} onChange={e => setMonthly(e.currentTarget.checked)} />
-            {" "}{t("txn.monthly")}
-          </label>}
-
-          <label>
-            <input
-              type="checkbox"
-              checked={txnFlag === "!"}
-              onChange={(e) => setTxnFlag(e.currentTarget.checked ? "!" : "*")}
+            <label>{t("txn.payee")}{guess("payee", txnPayee === aiDraft?.payee)}</label>
+            <AutocompleteInput
+              value={txnPayee}
+              onChange={setTxnPayee}
+              suggestions={ledger ? collectPayees(ledger).map((c) => c.label) : []}
+              placeholder={t("txn.payee")}
             />
-            {" "}{t("txn.flag.incomplete")}
-          </label>
 
-          <label>
-            <input
-              type="checkbox"
-              checked={showAllAccounts}
-              onChange={(e) => setShowAllAccounts(e.currentTarget.checked)}
+            <label>{t("txn.narration")}{guess("narration", txnNarration === aiDraft?.narration)}</label>
+            <AutocompleteInput
+              value={txnNarration}
+              onChange={setTxnNarration}
+              suggestions={ledger ? collectNarrations(ledger, txnPayee || undefined).map((c) => c.label) : []}
+              placeholder={t("txn.narration")}
             />
-            {" "}{t("txn.showAllAccounts")}
-          </label>
 
-          {renderPostingGroup("debit", t("table.debit"), debitEntries)}
-          {renderPostingGroup("credit", t("table.credit"), creditEntries)}
+            {renderPostingGroup("debit", t("table.debit"), debitEntries)}
+            {renderPostingGroup("credit", t("table.credit"), creditEntries)}
+
+            <details className="accounting-option" open={showAttachment}
+              onToggle={e => setShowAttachment(e.currentTarget.open)}>
+              <summary>{t("txn.document")}{!attachment && <small>{t("receipt.drop")}</small>}</summary>
+              <AttachmentField app={api.app} moveDefault={api.moveAttachments}
+                rememberMove={move => { void api.storage.set("moveAttachments", move).catch(notifyError); }}
+                value={attachment} onChange={setAttachment} disabled={saving} />
+            </details>
+            <details className="accounting-option" open={showOptions} onToggle={e => setShowOptions(e.currentTarget.open)}>
+              <summary>{t("txn.more")}</summary>
+              <div className="accounting-form">
+                <label>{t("txn.markers")}</label>
+                <input type="text" value={txnMarkers} onChange={e => setTxnMarkers(e.currentTarget.value)}
+                  placeholder="#travel ^trip-2026" />
+
+                <label>{t("txn.note")}</label>
+                <input
+                  type="text"
+                  value={txnNote}
+                  onChange={(e) => setTxnNote(e.currentTarget.value)}
+                  placeholder={t("txn.note")}
+                />
+
+                {!occurrence && !getTxnMeta(ledger.transactions.find(txn => txn.id === editingId)?.metadata, occurrenceKey) && <label>
+                  <input type="checkbox" checked={monthly} onChange={e => setMonthly(e.currentTarget.checked)} />
+                  {" "}{t("txn.monthly")}
+                </label>}
+
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={txnFlag === "!"}
+                    onChange={(e) => setTxnFlag(e.currentTarget.checked ? "!" : "*")}
+                  />
+                  {" "}{t("txn.flag.incomplete")}
+                </label>
+
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={showAllAccounts}
+                    onChange={(e) => setShowAllAccounts(e.currentTarget.checked)}
+                  />
+                  {" "}{t("txn.showAllAccounts")}
+                </label>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div className="accounting-actions accounting-rule-links">
+          {subject && <button type="button" className="accounting-btn accounting-btn-sm" disabled={saving}
+            onClick={() => api.checkTax({ ...entry(), subject })}>{taxSubjects[subject]}を確認</button>}
+          <button type="button" className="accounting-link" disabled={saving}
+            onClick={() => api.checkRules(entry())}>{t("txn.checkRules")}</button>
         </div>
 
         <div className="accounting-form-actions">
-          <button className="accounting-btn accounting-btn-primary" disabled={saving} onClick={() => {
-            setSaving(true);
-            void handleSubmitTransaction().catch(notifyError).finally(() => setSaving(false));
-          }}>
+          <button className="accounting-btn accounting-btn-primary" disabled={saving} onClick={() => submit(false)}>
             {t("save")}
           </button>
+          {!editingId && <button className="accounting-btn" disabled={saving} onClick={() => submit(true)}>
+            {t("txn.next")}
+          </button>}
           <button
             className="accounting-btn"
             disabled={saving} onClick={() => {
               setEditingId(null);
+              setAiDraft(undefined);
               setTxnNote("");
               setAttachment("");
               setView("main");
@@ -1042,6 +1108,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         <button className="accounting-btn accounting-btn-sm" onClick={api.openLedger}>
           {tFormat("fiscal.year", currentFiscalYear)} ▾
         </button>
+        {japanese && <button className="accounting-link" title={taxSubjects.BlueReturn}
+          onClick={() => api.checkTax({ subject: "BlueReturn", year: settings.fiscalYearStartMonth === 1 ? currentFiscalYear : undefined })}>
+          青色申告特別控除
+        </button>}
         <button className="accounting-link" onClick={() => void handleCarryForward().catch(notifyError)}>
           {t("fiscal.carryForward")} <Icon name="next" size={14} />
         </button>
@@ -1060,12 +1130,13 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         }}>
           <Icon name="template" size={17} />{t("template.use")}
         </button>
-        {!!api.aiProviders?.length && <AiEntry app={api.app} providers={api.aiProviders}
+        {!!api.aiProviders?.length && <AiEntry nextReceipt={nextReceipt} app={api.app} providers={api.aiProviders}
           context={{ accounts: ledger.accounts, currency: settings.defaultCurrency, defaultDate, today, ...fiscalPeriod }}
           source={store.receipt} consumeSource={() => setState({ receipt: undefined })}
           lastModel={api.lastModel} remember={model => api.storage.set("lastModel", model)}
           onDraft={(draft, file, source) => {
             prefillForm(draft.date, draft.payee, draft.narration, draft.debit.map(draftEntry), draft.credit.map(draftEntry));
+            setAiDraft(draft);
             setAttachment(source?.path ?? file ?? "");
           }} />}
       </div>
@@ -1106,6 +1177,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         </button>
       </div>
 
+      {japanese && <JpTaxPanel installer={api.jpTax} onCheck={() => api.checkTax()} />}
       {showTemplateInput && (
         <div className="accounting-dialog-overlay" onClick={() => setShowTemplateInput(false)}>
           <div className="accounting-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>

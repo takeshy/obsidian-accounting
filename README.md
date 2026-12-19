@@ -1,8 +1,8 @@
 # Accounting
 
-Keep double-entry books in your Obsidian vault as **plain-text Beancount files**. Record a transaction in a form and see how it changes your income, expenses and net worth on the same screen. It works on desktop and mobile, and manual bookkeeping and reports work offline. Optionally, connect [LLM Hub or Gemini Helper](#ai-entry-and-receipts) to draft entries from text or receipts. With Gemini Helper, AI entry works on mobile too.
+Keep double-entry books in your Obsidian vault as **plain-text Beancount files**. Record a transaction in a form and see how it changes your income, expenses and net worth on the same screen. It works on desktop and mobile, and manual bookkeeping and reports work offline. Connect [LLM Hub, Local LLM Hub or Gemini Helper](#ai-entry-and-receipts) to draft entries from text or receipts. With Gemini Helper, AI entry works on mobile too.
 
-[日本語](README_ja.md) · [Install](#install) · [Quick start](#quick-start) · [Built-in guide](#built-in-guide)
+[日本語](README_ja.md) · [Install](#install) · [Quick start](#quick-start) · [Rule checks](#check-rules-with-an-okf-ontology) · [Built-in guide](#built-in-guide)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/accounting-dark.png">
@@ -67,9 +67,16 @@ The second entry appears in your file as follows.
   Assets:Cash  -1,200 JPY
 ```
 
+### Enter several transactions
+
+Start with the date, payee and narration, then fill in debits and credits. Open **Tags, memo & options** for tags, links, a memo, monthly drafts, incomplete status and the full account list.
+
+- **Save** returns to Bookkeeping.
+- **Save & next** is available for new transactions. After a successful save it keeps the date and clears the other fields, including the attachment. A failed save or a canceled duplicate confirmation leaves the transaction open for correction.
+
 ## Transaction attachments
 
-Use **Attachment** when creating or editing a transaction to attach one file without AI.
+Open **Attachment** when creating or editing a transaction. You can also drop a file or paste an image anywhere on the form. Click the image to enlarge it. PDFs show the filename. Attaching a file in manual entry keeps it out of the AI workflow.
 
 - **Choose from vault** lets you search by file name or path. **Move to the ledger’s attachment folder on save** starts checked and remembers your last choice. Uncheck it to link the file in place.
 - **Upload** selects a file on your device (JPEG, PNG, WebP or PDF up to 10 MB). Saving the transaction copies the file into a folder for that ledger and transaction month. For example, June receipts for `books/2026.beancount` go in `books/2026-receipts/06/`. A number is added if the name is taken.
@@ -79,12 +86,34 @@ Moves use the same folder as uploads. Canceling before saving leaves files untou
 ## AI entry and receipts
 
 1. Install and enable an AI plugin in the same vault and set up a model there. No separate API key is needed in Accounting.
-   - [LLM Hub](https://github.com/takeshy/obsidian-llm-hub) (desktop): configure and verify an API model. You can also use a local model. CLI models are excluded.
-   - [Gemini Helper](https://github.com/takeshy/obsidian-gemini-helper) (desktop and mobile): enter your Gemini API key. Use it to draft entries and read receipts on your phone.
+   - **[Local LLM Hub](https://github.com/takeshy/obsidian-local-llm-hub)** (desktop) connects to a server such as Ollama or LM Studio. Start the server and configure the connection and chat model in Local LLM Hub. No other AI plugin or Discussion Hub installation is required.
+   - **[LLM Hub](https://github.com/takeshy/obsidian-llm-hub)** (desktop) supports API and local chat models. CLI models are excluded.
+   - **[Gemini Helper](https://github.com/takeshy/obsidian-gemini-helper)** (desktop and mobile) uses your Gemini API key. You can draft entries and read receipts on your phone.
 2. Open **Bookkeeping → AI entry & receipts** and choose a model. Describe one transaction or attach one JPEG, PNG, WebP or PDF up to 10 MB. Use a model that supports the file type. You can add a payment method in the text field.
+   You can also drop a file or paste an image into the dialog. Attaching it alone sends nothing.
 3. Click **Send and draft**. Check the date, accounts, amounts and tax categories in the transaction form. The entry is written only when you click **Save**.
 
-[Preview AI entry](src/guide/en/ai.png)
+### Draft an entry with Local LLM Hub
+
+If you have multiple AI plugins enabled, choose the model marked **(Local LLM Hub)**. Check the plugin name in the notice before sending.
+
+- **Text.** Try “On June 12 I paid ¥1,200 in cash for notebooks at a stationery store.” In the practice ledger, check that the draft debits Supplies and credits Cash for ¥1,200 each.
+- **Images.** Choose a vision model and click **Attach receipt**. Add the payment method if it is missing from the receipt.
+- **PDFs.** Support depends on the server and model. For Ollama, Local LLM Hub extracts text from the PDF. If the scan has no selectable text, attach an image of the receipt page and use a vision model.
+
+<img src="src/guide/en/ai.png" width="560" alt="AI entry with a Local LLM Hub model selected and a receipt image attached">
+
+**Before saving**, compare the accounts and payment method with the receipt. A model can read the correct total but mistake a purchase for a sale or reverse the debit and credit.
+
+### Check the draft against the receipt
+
+On wide screens the image appears beside the form. On narrow screens it appears above the fields. Here both amounts should match the receipt total of ¥2,350 and the payment account should be Cash.
+
+<img src="src/guide/en/review.png" width="720" alt="A receipt beside an editable entry with an AI estimate badge on the debit account">
+
+**AI estimate** flags fields the model reports as inferred. If it supplies no such information, the app highlights both account choices. The app also marks a default date if the response omits the date. Review every field, including unmarked ones. After saving a new transaction with an attachment using **Save**, click **Read next receipt** in Bookkeeping to start the next draft.
+
+### Where attached receipts go
 
 Receipts selected on your device use the same folder as **Upload**. Click **Remove attachment** before saving to skip the copy. On mobile, **Take photo** requests the camera where supported.
 
@@ -92,14 +121,66 @@ For a vault image or PDF, choose **Create a transaction from this receipt** in i
 
 ## Check rules with an OKF ontology
 
-Run **Accounting: Check rules with an OKF ontology** from the command palette. Choose a file if prompted, select what to check and enter the known facts. Results update as you type. Leave unknown values blank to see which fields could settle an undecided result. Expand **Reasoning** to see how the rules apply.
+An ontology defines what to check and which conditions apply. Accounting builds a form from the rules and updates the result as you answer. Checks run locally and leave your notes and ledger unchanged.
 
-Use an LLM Hub note with the property `type: Ontology`, an `ontology.md` note or a standalone `.jsonld` file. Notes can contain a `jsonld` code block or a legacy `onto-schema/1` definition in a `json` block. The check runs locally and leaves the ledger and any test data in the note unchanged.
+### Review a journal entry with jp-tax-okf
+
+1. Extract `jp-tax-okf-ontology.zip` from the [latest jp-tax-okf release](https://github.com/takeshy/jp-tax-okf/releases/latest) into your vault. Keep `sources/` next to `jp-tax-okf/ontology.md` so you can open the cited provisions and circulars. No AI plugin is required. The Japanese interface also offers [one-click installation](docs/jp-tax-install-ja.png) in Bookkeeping and Accounting settings.
+2. Click **Check rules** while entering a transaction or run **Accounting: Check rules with an OKF ontology** from the command palette. Choose `jp-tax-okf/ontology.md` if prompted.
+3. Choose an asset, general expense, mixed household and business expense, or blue return deduction. The rules and questions are in Japanese. When opened from an entry, the form suggests the transaction date for acquisition or its year for filing. A single debit with an account and a positive whole-yen amount also suggests an acquisition cost. Check the date and per-unit cost before relying on them.
+4. Leave unknown facts blank. For example, use an asset acquired on 2026-06-12 for ¥150,000. Answer No to lease, useful life under one year and non-core lending. Answer Yes to blue return and remaining within the annual cap. In the screenshot, the business has zero employees. Click **Sources** links to check the basis.
+
+<img src="src/guide/en/jp-tax.png" width="560" alt="jp-tax-okf results and sources for a ¥150,000 asset in the English interface">
+
+For mixed expenses, enter the business use percentage as `50` for 50% or `12.5` for 12.5%. The range is 0–100 with up to two decimal places. The dialog retains each subject’s answers until you close it. Expand the extra questions if necessary. Checks outside the entered date or filing year appear under **Outside the selected period**.
+
+<img src="src/guide/en/share.png" width="560" alt="A business use percentage of 50 entered in the mixed expenses form">
+
+#### Shortcuts in the Japanese interface
+
+- In **Bookkeeping** or **Settings → Accounting**, choose **税務ルールを取り込む** to install the rules and sources at `jp-tax-okf/` in the vault root. **税務判定** opens the installed bundle. [The card](docs/jp-tax-update-ja.png) shows the version and last successful check. **更新を確認** downloads and applies the latest version. Updates stop if a file to be replaced has local edits.
+- The payee, narration and debit account suggest a questionnaire. [Computer purchases](docs/jp-tax-suggestion-ja.png) lead to asset checks, rent and utilities to business use, and other expenses to deductibility. These shortcuts open the Japanese bundle directly. Use **ルールで判定** for custom rules.
+- **青色申告特別控除** beside Year-End Close opens the blue return questions. A January-start ledger supplies its year. Check the actual filing year before answering.
+- [Business settings](src/guide/ja/settings.png) under **設定 → Accounting → 事業者設定** let you save optional defaults for blue return status and employee count in the current vault. Overrides in the dialog leave both the settings and the transaction unchanged.
+
+This sample has not received professional tax review. Check the covered years and assumptions in `ontology.md`. It does not calculate tax amounts or change the journal entry. Update the rules and source folder together when the publisher revises them.
+
+### Try a sample policy
+
+Under this fictional policy, a purchase qualifies for fast-track approval if it is **below ¥30,000** and **within budget**. You can try it without a ledger or any AI plugin.
+
+1. Open the [purchase approval example](docs/examples/purchase-approval.md) on GitHub and click **Download raw file**. Save the Markdown file in your vault. Keep its filename and the `type: Ontology` property at the top.
+2. Run **Accounting: Check rules with an OKF ontology** from the command palette. If prompted, choose `purchase-approval.md`.
+3. Enter `29800` for **Amount (JPY)**. Leave **Within budget?** unanswered. The result is **Undecided** and the form highlights the missing field.
+
+   <img src="docs/rule-pending-en.png" width="720" alt="The amount is 29,800 yen. The highlighted budget question is still needed to decide the result.">
+
+4. Choose **Yes** to see **Applies**. Expand **Reasoning** to see why both conditions hold. The source link opens the sample policy.
+
+   <img src="src/guide/en/rule-check.png" width="720" alt="A purchase of 29,800 yen within budget qualifies. The expanded explanation shows the amount and budget conditions.">
+
+5. Choose **No** to see **Does not apply**. Then try **Yes** with an amount of `30000`. The purchase still fails the check because the amount must be strictly below the limit.
+
+### Create your own rules with Local LLM Hub or LLM Hub
+
+1. Open [Local LLM Hub](https://github.com/takeshy/obsidian-local-llm-hub) or [LLM Hub](https://github.com/takeshy/obsidian-llm-hub) in the same vault. Choose a model that supports tool calls. Click **+** beside **Knowledge** in chat, then **Create an ontology** → **Draft with AI**.
+2. Describe the policy and the cases you want to test, then send your request to the selected model.
+
+   > A purchase qualifies for fast-track approval if it is below ¥30,000 and within budget. Use an integer for the amount and a boolean for the budget answer. Include expected results for four tests. Try ¥29,800 within budget, over budget and with budget unknown. Also try ¥30,000 within budget.
+
+3. Click **Review and save**. Check the conditions under **Concepts and relationships**. Expand **Test ontology** and click **Run locally** to compare actual and expected results.
+4. Enter a path for the new note and choose **Save and use in chat**. You can now select it from the Accounting command.
+
+To test the downloaded example without AI, open the note, run **Local LLM Hub: Test ontology** or **LLM Hub: Test ontology**, then click **Run locally**. All four cases should match. The `pending` case shows **Unknown** in either plugin and **Undecided** in Accounting because the budget answer is missing.
+
+<img src="src/guide/en/ontology.png" width="520" alt="The shared Local LLM Hub and LLM Hub test panel shows both purchase approval conditions and four matching test cases.">
+
+**If the file is missing from the picker**, set the Markdown note's `type` property to `Ontology` or name it `ontology.md`. Put the definition in a `jsonld` code block. Standalone `.jsonld` files and legacy `onto-schema/1` definitions in `json` blocks also work. The final `json` block in the example contains test data and does not prefill the Accounting form.
 
 ## Daily entries and monthly review
 
 - **Duplicate and balance** an entry from Recent Transactions or Journal. The new draft omits the attachment. Use **Fill difference** in an empty amount field to fill the remainder for that currency. Before saving, a warning identifies similar transactions with the same date, total and payee. If both payees are blank, the narration must match.
-- **[Monthly drafts](src/guide/en/monthly.png)** start when you check **Suggest monthly from next month** and save the source entry. Choose a month in Bookkeeping, open a draft, review it and save. Shorter months use the last available day. Recorded months drop out of the suggestions. Uncheck the monthly option on the original entry and save to stop. You can still correct the dates of past entries. The schedule lives in ledger metadata and does not carry over to another file at year-end.
+- **[Monthly drafts](src/guide/en/monthly.png)** start when you open **Tags, memo & options**, check **Suggest monthly from next month** and save the source entry. Choose a month in Bookkeeping, open a draft, review it and save. Shorter months use the last available day. Recorded months drop out of the suggestions. Uncheck the monthly option on the original entry and save to stop. You can still correct the dates of past entries. The schedule lives in ledger metadata and does not carry over to another file at year-end.
 - **[Journal](src/guide/en/journal.png)** accepts searches like `#office` and `^order-12`. Click a tag or link to search for it. **Incomplete** counts matching entries and filters the list. Use **Mark complete** on an entry. Reports include incomplete transactions.
 - **Import Bank CSV** suggests a counterpart when the description matches a payee or narration with one clear choice in completed entries. Blank descriptions skip suggestions and rule registration. Card refunds are matched separately from purchases. Check **Remember for this description** and import the row to prioritize that account next time. Rules match the ledger path, bank account, currency, direction and description. Save the same rule again to update it. The plugin configuration stores remembered descriptions and accounts and the last AI model.
 - **Reports** have shortcuts for this month, the previous month and the current and previous fiscal years. Click account amounts in Balance Sheet, Income Statement or Trial Balance to open General Ledger. **[Monthly comparison](src/guide/en/comparison.png)** shows income, expenses and net income against the previous month or the same month last year. A zero baseline displays “—” for the percentage. For year-named ledgers missing a month's entries, it looks for that fiscal year's file in the same folder with the same extension.
@@ -122,13 +203,14 @@ Use a vault-relative path for `ledger`. Supported reports are `income-statement`
 
 Run **Accounting: Open user guide** from the command palette, even before creating a ledger. You can also click **Guide** at the top of the bookkeeping pane or in **Settings → Accounting**.
 
-The [illustrated guide](docs/guide-en.png) covers 15 topics from setup to year-end closing. Click any screenshot to enlarge it. The guide works offline and follows Obsidian's language setting (English or Japanese).
+The [illustrated guide](docs/guide-en.png) covers 20 topics, including receipt review, creating an ontology and checking business use with jp-tax-okf. Click any screenshot to enlarge it. The guide works offline and follows Obsidian's language setting (English or Japanese).
 
 ## Data storage and privacy
 
 - New ledgers default to `accounting/<year>.beancount`. You can change the path when creating a file. Settings and journal templates are stored in the vault's plugin configuration. When Obsidian restores the desktop sidebar, it uses the ledger path saved in the workspace. Unsaved forms are not restored.
 - CSV imports are processed on your device. Only the file you select is read, even if it is outside your vault.
-- **Send and draft** sends the text, selected attachment, account names, dates and currency to the model via LLM Hub or Gemini Helper. Accounting does not include your transaction history or other vault files. The provider may charge for usage.
+- The Japanese tax rule buttons contact GitHub for release details and a ZIP only when clicked. No notes or ledger data are sent. The plugin stores the installed version and file hashes in its settings to detect local edits.
+- **Send and draft** passes your text, selected receipt, account names, dates and currency to the selected plugin (Local LLM Hub, LLM Hub or Gemini Helper). The plugin's configuration determines which server receives the request. Accounting does not include your transaction history or other vault files. The provider may charge for usage.
 
 ## Beancount compatibility and limitations
 
