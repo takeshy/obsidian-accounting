@@ -961,3 +961,22 @@
 .accounting-comparison tfoot { font-weight: 650; }
 .accounting-embed { container: reports / inline-size; border-radius: 12px; padding: 14px; }
 .accounting-embed > small { margin-bottom: 10px; }
+/* Rule check (OKF ontology) */
+.accounting-rule-modal { width: min(720px, 92vw); }
+.accounting-rule-check { display: flex; flex-direction: column; gap: 12px; }
+.accounting-rule-fields { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 8px 12px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; }
+.accounting-rule-fields legend { padding: 0 4px; font-weight: 600; }
+.accounting-rule-missing { outline: 2px solid var(--color-orange); outline-offset: 1px; }
+.accounting-rule-needed { color: var(--color-orange); font-size: var(--font-ui-smaller); }
+.accounting-rule-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.accounting-rule-result { border: 1px solid var(--background-modifier-border); border-left-width: 4px; border-radius: 6px; padding: 8px 12px; }
+.accounting-rule-entailed { border-left-color: var(--color-green); }
+.accounting-rule-refuted { border-left-color: var(--text-faint); }
+.accounting-rule-unknown { border-left-color: var(--color-orange); }
+.accounting-rule-head { display: flex; gap: 10px; align-items: baseline; }
+.accounting-rule-status { font-size: var(--font-ui-smaller); font-weight: 600; white-space: nowrap; }
+.accounting-rule-label { font-weight: 600; }
+.accounting-rule-note, .accounting-rule-sources { margin-top: 4px; font-size: var(--font-ui-small); color: var(--text-muted); }
+.accounting-rule-explanation { white-space: pre-wrap; font-size: var(--font-ui-smaller); max-height: 240px; overflow: auto; }
+.accounting-rule-error { white-space: pre-wrap; }
+.accounting-rule-disclaimer { font-size: var(--font-ui-smaller); color: var(--text-faint); margin: 0; }

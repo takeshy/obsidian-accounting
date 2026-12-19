@@ -1,7 +1,7 @@
 import esbuild from "esbuild";
 import { readFileSync } from "node:fs";
 
-const licenses = ["big.js/LICENCE.md", "preact/LICENSE"]
+const licenses = ["big.js/LICENCE.md", "preact/LICENSE", "onto-ts/LICENSE", "onto-ts/NOTICE"]
   .map(path => path + "\n" + readFileSync(new URL("./node_modules/" + path, import.meta.url), "utf8").trim())
   .join("\n\n");
 

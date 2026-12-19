@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "big.js": "^7.0.1",
+    "onto-ts": "file:../onto-ts",
     "preact": "^10.29.8"
   }
 }

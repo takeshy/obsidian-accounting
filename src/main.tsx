@@ -21,6 +21,7 @@ import { LedgerPanel } from "./ui/LedgerPanel";
 import { Icon } from "./ui/Icon";
 import { MainView } from "./ui/MainView";
 import { notifyError } from "./ui/notice";
+import { findOntologyDocuments, OntologyPicker, RuleCheckModal } from "./ui/RuleCheckModal";
 import { SettingsPanel } from "./ui/SettingsPanel";
 
 const VIEW = "accounting-ledger";
@@ -120,6 +121,7 @@ export default class AccountingPlugin extends Plugin {
     this.addCommand({ id: "open-ledger", name: label("Open ledger", "帳簿を開く"), callback: () => this.pick() });
     this.addCommand({ id: "new-ledger", name: label("Create ledger", "帳簿を作成"), callback: () => this.createDialog() });
     this.addCommand({ id: "open-guide", name: t("guide.open"), callback: this.openGuide });
+    this.addCommand({ id: "check-rules", name: label("Check rules with an OKF ontology", "OKF のルールで判定"), callback: () => this.checkRules() });
     const ribbon = Platform.isMobile ? label("Open accounting ledger", "会計帳簿を開く") : panelTitle;
     this.addRibbonIcon("book-open", ribbon, () => {
       if (!Platform.isMobile) return this.showSidebar();
@@ -237,6 +239,19 @@ export default class AccountingPlugin extends Plugin {
     this.guide = new GuideModal(this.app, () => { this.guide = undefined; });
     this.guide.open();
   };
+  checkRules() {
+    const files = findOntologyDocuments(this.app);
+    if (files.length === 0) {
+      new Notice(label(
+        "No ontology found. Put an ontology.md (type: Ontology) in your OKF bundle, for example with LLM Hub's okf-ontology skill.",
+        "オントロジーが見つかりません。OKF バンドルに ontology.md（type: Ontology）を置いてください。LLM Hub の okf-ontology スキルで作れます。",
+      ));
+      return;
+    }
+    const open = (file: TFile) => { void RuleCheckModal.open(this.app, file).catch(notifyError); };
+    if (files.length === 1) open(files[0]);
+    else new OntologyPicker(this.app, files, open).open();
+  }
   onunload() {
     this.unloaded = true;
     this.guide?.close();
