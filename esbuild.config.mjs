@@ -1,7 +1,15 @@
 import esbuild from "esbuild";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
-const licenses = ["big.js/LICENCE.md", "fflate/LICENSE", "preact/LICENSE", "onto-ts/LICENSE", "onto-ts/NOTICE"]
+const styles = new URL("./styles.css", import.meta.url);
+const current = readFileSync(styles, "utf8");
+const shared = readFileSync(new URL("./node_modules/obsidian-ontology-form/styles.css", import.meta.url), "utf8").trim();
+const section = /(\/\* Generated from obsidian-ontology-form \*\/)[\s\S]*?(\/\* End of obsidian-ontology-form \*\/)/;
+if (!section.test(current)) throw new Error("Missing shared form styles section");
+const next = current.replace(section, (_, start, end) => [start, shared, end].join("\n"));
+if (next !== current) writeFileSync(styles, next);
+
+const licenses = ["obsidian-ontology-form/LICENSE", "big.js/LICENCE.md", "fflate/LICENSE", "preact/LICENSE", "onto-ts/LICENSE", "onto-ts/NOTICE"]
   .map(path => path + "\n" + readFileSync(new URL("./node_modules/" + path, import.meta.url), "utf8").trim())
   .join("\n\n");
 

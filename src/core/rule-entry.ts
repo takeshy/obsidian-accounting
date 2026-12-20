@@ -1,8 +1,9 @@
-import { axiomToJSON, type Schema } from "onto-ts";
+import type { Schema } from "onto-ts";
 import type { AccountingSettings, Posting } from "../types";
 import type { RuleAnswers } from "./rule-check";
 
-export const JP_TAX_PREFIX = "https://github.com/takeshy/jp-tax-okf#";
+import { JP_TAX_PREFIX } from "obsidian-ontology-form";
+export { JP_TAX_PREFIX, outsideTaxPeriod, percentToBasisPoints } from "obsidian-ontology-form";
 
 export interface RuleEntry {
   date?: string;
@@ -65,24 +66,4 @@ export function initialRuleAnswers(schema: Schema, subject: string, entry?: Rule
     answers.values.tax_year = entry.year ?? Number(entry.date?.slice(0, 4));
   }
   return answers;
-}
-
-/** Only the direct period constraints of the Japanese bundle are used for presentation. */
-export function outsideTaxPeriod(schema: Schema, concept: string, { values }: RuleAnswers): boolean {
-  if (schema.prefix !== JP_TAX_PREFIX) return false;
-  return schema.conceptMeta(concept).axioms.some(a => {
-    const rule = axiomToJSON(a);
-    if (typeof rule === "string") return false;
-    if (rule.op === "hasValue" && rule.property === "tax_year" && typeof values.tax_year === "number")
-      return typeof rule.value === "number" && rule.value !== values.tax_year;
-    const date = values.acquired_on;
-    if (rule.op !== "dataSome" || rule.property !== "acquired_on" || typeof date !== "string") return false;
-    const { gte, lte } = rule.range;
-    return (typeof gte === "string" && date < gte) || (typeof lte === "string" && date > lte);
-  });
-}
-
-export function percentToBasisPoints(value: string): number | undefined {
-  if (!/^(?:\d+|\d*\.\d{1,2})$/.test(value) || Number(value) > 100) return undefined;
-  return Math.round(Number(value) * 100);
 }

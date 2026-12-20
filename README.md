@@ -134,7 +134,7 @@ In LLM Hub, Local LLM Hub or Gemini Helper, keep the knowledge folder set to `Kn
 
 <img src="src/guide/en/jp-tax.png" width="560" alt="jp-tax-okf results and sources for a ¥150,000 asset in the English interface">
 
-For mixed expenses, enter the business use percentage as `50` for 50% or `12.5` for 12.5%. The range is 0–100 with up to two decimal places. The dialog retains each subject’s answers until you close it. Expand the extra questions if necessary. Checks outside the entered date or filing year appear under **Outside the selected period**.
+For mixed expenses, enter the business use percentage as `50` for 50% or `12.5` for 12.5%. The range is 0–100 with up to two decimal places. **Try form** in the AI plugins uses the same unit. Invalid entries block saving, copying and adding tests, leaving your saved answers intact. The dialog retains each subject’s answers until you close it. Expand the extra questions if necessary. Checks outside the entered date or filing year appear under **Outside the selected period**.
 
 <img src="src/guide/en/share.png" width="560" alt="A business use percentage of 50 entered in the mixed expenses form">
 
@@ -176,6 +176,14 @@ Under this fictional policy, a purchase qualifies for fast-track approval if it 
 To test the downloaded example without AI, open the note, run **Local LLM Hub: Test ontology** or **LLM Hub: Test ontology**, then click **Run locally**. All four cases should match. The `pending` case shows **Unknown** in either plugin and **Undecided** in Accounting because the budget answer is missing.
 
 <img src="src/guide/en/ontology.png" width="520" alt="The shared Local LLM Hub and LLM Hub test panel shows both purchase approval conditions and four matching test cases.">
+
+For rules with multiple line items, click **Add row** for each extra item. If the form asks whether the list is complete, confirm only once all items are entered. Leave unknown values blank. For Markdown notes with a `decision-table` block, check the final decision and selected rows. A matching row can be overridden by a higher-priority rule.
+
+Click **Copy decision report as Markdown** to copy the current inputs and reasoning. The report lists out-of-period rules in a separate section. Review it for sensitive details before sharing it.
+
+**Undo** and **Redo** include changes to line items. **Save answers locally** stores the current answers on this device for the selected note and subject. Reopen the same note and click **Restore answers** or **Delete saved answers**. A saved set is checked against the current rule definition before it can be restored.
+
+Use **Copy test JSON** to turn the answers and current verdicts into a test. In LLM Hub, Local LLM Hub or Gemini Helper, open the same note and choose **Try form** to create a test directly. For decision tables, the test includes the final decision and the individual row matches. Review the expected results before saving.
 
 **If the file is missing from the picker**, set the Markdown note's `type` property to `Ontology` or name it `ontology.md`. Put the definition in a `jsonld` code block. Standalone `.jsonld` files and legacy `onto-schema/1` definitions in `json` blocks also work. The final `json` block in the example contains test data and does not prefill the Accounting form.
 

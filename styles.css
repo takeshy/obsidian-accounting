@@ -198,9 +198,9 @@
 .accounting-jp-tax [role="status"].is-error { color: var(--ac-bad); }
 .accounting-jp-tax { font-size: 13px; background: var(--ac-surface); }
 .accounting-panel .accounting-jp-tax { margin: 16px 0; }
-.accounting-jp-tax details, .accounting-tax-profile, .accounting-rule-period { margin-top: 14px; }
+.accounting-jp-tax details, .accounting-tax-profile { margin-top: 14px; }
 .accounting-jp-tax summary { color: var(--ac-muted); font-size: 12px; }
-:is(.accounting-jp-tax, .accounting-option, .accounting-tax-profile, .accounting-rule-period) summary { cursor: pointer; }
+:is(.accounting-jp-tax, .accounting-option, .accounting-tax-profile) summary { cursor: pointer; }
 .accounting-tax-profile small { display: block; margin-top: 8px; color: var(--ac-muted); }
 .accounting-rule-links { margin-top: 10px; }
 .accounting-panel .accounting-year { flex-wrap: wrap; gap: 4px; }
@@ -1001,33 +1001,37 @@
 .accounting-embed > small { margin-bottom: 10px; }
 /* Rule check (OKF ontology) */
 .accounting-rule-modal { width: min(720px, 92vw); }
-.accounting-rule-check {
-  --ac-field: var(--background-modifier-border-hover);
-  --ac-surface: var(--background-primary);
-  --ac-muted: var(--text-muted);
-  --ac-text: var(--text-normal);
-  display: flex; flex-direction: column; gap: 12px;
-}
-.accounting-rule-check .accounting-form { min-width: 0; }
-.accounting-rule-check .accounting-form :is(input, select) { width: 100%; min-width: 0; }
-.accounting-rule-check .accounting-link { grid-column: 1 / -1; color: var(--text-accent); white-space: normal; height: auto; }
+.accounting-rule-check { display: flex; flex-direction: column; gap: 12px; }
 .accounting-journal .is-inferred { outline: 2px solid var(--ac-warn); outline-offset: 1px; }
 @container entry (max-width: 500px) {
   .accounting-posting-row:has(select:nth-child(3)) select:first-child { flex-basis: 100%; }
 }
-.accounting-rule-fields { border: 1px solid var(--background-modifier-border); border-radius: 8px; min-width: 0; padding: 8px 12px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px 16px; }
-.accounting-rule-fields legend { padding: 0 4px; font-weight: 600; }
-.accounting-rule-missing { outline: 2px solid var(--color-orange); outline-offset: 1px; }
-.accounting-rule-needed { color: var(--color-orange); font-size: var(--font-ui-smaller); }
-.accounting-rule-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.accounting-rule-result { border: 1px solid var(--background-modifier-border); border-left-width: 4px; border-radius: 6px; padding: 8px 12px; }
-.accounting-rule-entailed { border-left-color: var(--color-green); }
-.accounting-rule-refuted { border-left-color: var(--text-faint); }
-.accounting-rule-unknown { border-left-color: var(--color-orange); }
-.accounting-rule-head { display: flex; gap: 10px; align-items: baseline; }
-.accounting-rule-status { font-size: var(--font-ui-smaller); font-weight: 600; white-space: nowrap; }
-.accounting-rule-label { font-weight: 600; }
-.accounting-rule-note, .accounting-rule-sources { margin-top: 4px; font-size: var(--font-ui-small); color: var(--text-muted); }
-.accounting-rule-explanation { white-space: pre-wrap; font-size: var(--font-ui-smaller); max-height: 240px; overflow: auto; }
-.accounting-rule-error { white-space: pre-wrap; }
 .accounting-rule-disclaimer { font-size: var(--font-ui-smaller); color: var(--text-faint); margin: 0; }
+
+/* Generated from obsidian-ontology-form */
+/* Shared decision form. Works inside a modal and the ontology editor. */
+.onto-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere; min-width: 0; }
+.onto-form-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.onto-form .onto-form-tools button, .onto-form .onto-form-link { white-space: normal; height: auto; min-height: var(--input-height); font-size: var(--font-ui-small); }
+.onto-form .onto-form-link { grid-column: 1 / -1; color: var(--text-accent); justify-self: start; }
+.onto-form-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin-block: 4px; }
+.onto-form-field label { font-size: var(--font-ui-small); font-weight: 500; color: var(--text-muted); }
+.onto-form .onto-form-field :is(input, select) { width: 100%; min-width: 0; margin-block: 0; font-family: var(--font-interface); }
+.onto-form details summary { cursor: pointer; }
+.onto-form-error { color: var(--text-error); white-space: pre-wrap; }
+.onto-form-fields { border: 1px solid var(--background-modifier-border); border-radius: 8px; min-width: 0; padding: 8px 12px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px 16px; }
+.onto-form-fields legend { padding: 0 4px; font-weight: 600; max-width: 100%; }
+.onto-form-fields .onto-form-fields { grid-column: 1 / -1; margin: 0; }
+.onto-form-missing { outline: 2px solid var(--color-orange); outline-offset: 1px; }
+.onto-form-needed { color: var(--color-orange); font-size: var(--font-ui-smaller); }
+.onto-form-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.onto-form-result { border: 1px solid var(--background-modifier-border); border-left-width: 4px; border-radius: 6px; padding: 8px 12px; }
+.onto-form-entailed { border-left-color: var(--color-green); }
+.onto-form-refuted { border-left-color: var(--text-faint); }
+.onto-form-unknown { border-left-color: var(--color-orange); }
+.onto-form-head { display: flex; gap: 10px; align-items: baseline; }
+.onto-form-status { font-size: var(--font-ui-smaller); font-weight: 600; flex-shrink: 0; max-width: 50%; }
+.onto-form-label { font-weight: 600; }
+.onto-form-note, .onto-form-sources { margin-top: 4px; font-size: var(--font-ui-small); color: var(--text-muted); }
+.onto-form-explanation { white-space: pre-wrap; font-size: var(--font-ui-smaller); max-height: 240px; overflow: auto; }
+/* End of obsidian-ontology-form */
