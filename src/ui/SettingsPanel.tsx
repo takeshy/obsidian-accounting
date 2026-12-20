@@ -73,7 +73,7 @@ export function JpTaxPanel({ installer, onCheck }: {
       </div>
       <details>
         <summary>{file ? "確認時に最新版を適用します" : "GitHub から取得する内容"} · 専門家未確認の見本</summary>
-        <p>GitHub の jp-tax-okf から判定用の定義と出典を取得し、Vault の <code>jp-tax-okf/</code> に保存します。帳簿は送信しません。編集済みのファイルがあれば更新を中止します。</p>
+        <p>GitHub から <code>Knowledge/jp-tax-okf/</code> に OKF と4分野の判定ノートを取り込みます。帳簿は送信しません。編集済みのファイルがあれば更新を中止します。</p>
       </details>
       <div role="status" aria-live="polite" className={result?.error && !pending ? "is-error" : ""}>
         {pending ? "配布版と Vault 内のファイルを確認しています…" : result?.message}

@@ -1177,7 +1177,6 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         </button>
       </div>
 
-      {japanese && <JpTaxPanel installer={api.jpTax} onCheck={() => api.checkTax()} />}
       {showTemplateInput && (
         <div className="accounting-dialog-overlay" onClick={() => setShowTemplateInput(false)}>
           <div className="accounting-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>
@@ -1391,6 +1390,8 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           onClose={() => setRenameTarget(null)}
         />
       )}
+
+      {japanese && <JpTaxPanel installer={api.jpTax} onCheck={() => api.checkTax()} />}
 
       <h4>{t("tools.data")}</h4>
       <div className="accounting-io">

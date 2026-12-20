@@ -3,27 +3,38 @@ import { zipSync, strToU8 } from "fflate";
 import { ontologyDocument } from "onto-ts";
 import type { App } from "obsidian";
 import { beforeEach, expect, it, vi } from "vitest";
-import { JP_TAX_PREFIX } from "./core/rule-entry";
+import { JP_TAX_PREFIX, taxNotePaths, taxTopics, type TaxSubject } from "./core/rule-entry";
 import { JpTaxInstaller, type JpTaxInstallation } from "./jp-tax";
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock("obsidian", () => ({ requestUrl: request }));
 beforeEach(() => { request.mockReset(); });
 
-const note = "jp-tax-okf/ontology.md";
-const source = "jp-tax-okf/sources/rule.md";
-const definition = ontologyDocument({
-  format: "onto-schema/1",
-  prefix: JP_TAX_PREFIX,
-  sources: { rule: { title: "例", resource: "/sources/rule.md" } },
-  properties: { yen: { type: "integer", functional: true } },
-  concepts: {
-    Example: { equivalentTo: [{ op: "dataSome", property: "yen", range: { gt: 0 } }], sources: ["rule"] },
-  },
-});
+const note = taxNotePaths.Asset;
+const source = "Knowledge/jp-tax-okf/sources/rule.md";
+function rule(subject: TaxSubject) {
+  return ontologyDocument({
+    format: "onto-schema/1",
+    prefix: JP_TAX_PREFIX,
+    sources: { rule: { title: "例", resource: source } },
+    properties: { yen: { type: "integer", functional: true } },
+    concepts: {
+      [subject]: { properties: ["yen"] },
+      Example: { subClassOf: [subject], equivalentTo: [subject, { op: "dataSome", property: "yen", range: { gt: 0 } }], sources: ["rule"] },
+    },
+  });
+}
+const definition = rule("Asset");
 const original: Record<string, string> = {
-  [note]: definition, [source]: "出典\n", "jp-tax-okf/log.md": "log",
-  "jp-tax-okf/LICENSE": "CC", "jp-tax-okf/index.md": "index",
+  ...Object.fromEntries(taxTopics.map(subject => [taxNotePaths[subject], rule(subject)])),
+  "Knowledge/jp-tax-okf/concepts/index.md": "concepts",
+  "Knowledge/jp-tax-okf/computations/index.md": "computations",
+  "Knowledge/jp-tax-okf/references/data/taiyo-nensu.json": "[]",
+  "Knowledge/jp-tax-okf/references/data/teigaku-shokyakuritsu.json": "[]",
+  "Knowledge/jp-tax-okf/sources/index.md": "[出典](rule.md)\n[補足](guide.md)",
+  "Knowledge/jp-tax-okf/sources/guide.md": "判定外の参考資料",
+  [source]: "出典\n", "Knowledge/jp-tax-okf/log.md": "log",
+  "Knowledge/jp-tax-okf/LICENSE": "CC", "Knowledge/jp-tax-okf/index.md": "index",
 };
 const revised = { ...original, [note]: definition + "\n更新", [source]: "新しい出典" };
 
@@ -81,9 +92,26 @@ it("only requests the published bundle on demand, writes the rule last and coale
     "https://github.com/takeshy/jp-tax-okf/releases/download/ontology-v1.0.0/jp-tax-okf-ontology.zip",
   ]);
   expect(files.get(source)?.text).toBe(original[source]);
-  expect(create.mock.calls.at(-1)?.[0]).toBe(note);
+  expect(create.mock.calls.slice(-4).map(call => call[0])).toEqual(taxTopics.map(subject => taxNotePaths[subject]));
+  for (const subject of taxTopics) expect(installer.fileFor(subject)?.path).toBe(taxNotePaths[subject]);
   expect(remember.mock.calls[0][0].hashes[note]).toMatch(/^[a-f0-9]{64}$/);
   expect(installer.pending).toBeUndefined();
+});
+
+it("repairs a missing topic and protects edits to every split note", async () => {
+  const { installer, files, folders } = fixture();
+  release();
+  await installer.update();
+  expect([...folders]).toContain("Knowledge/jp-tax-okf/ontologies");
+  files.delete(taxNotePaths.BlueReturn);
+  expect(installer.file).toBeNull();
+  release();
+  await installer.update();
+  expect(installer.fileFor("BlueReturn")?.path).toBe(taxNotePaths.BlueReturn);
+  files.get(taxNotePaths.Expense)!.text = "手元の編集";
+  release(revised, "1.1.0");
+  await expect(installer.update()).rejects.toThrow(taxNotePaths.Expense);
+  expect(files.get(source)?.text).toBe(original[source]);
 });
 
 it("refreshes the last successful check once per day without rewriting notes and notifies open panels", async () => {
@@ -108,7 +136,7 @@ it("refreshes the last successful check once per day without rewriting notes and
 it("adopts an identical manually extracted bundle, updates across restarts and repairs missing files", async () => {
   const { installer, open, files, put, create, process, remember } = fixture();
   for (const [path, text] of Object.entries(original)) put(path, text.replace(/\n/g, "\r\n"));
-  put("jp-tax-okf/my-note.md", "keep");
+  put("Knowledge/jp-tax-okf/my-note.md", "keep");
   release();
   await installer.update();
   expect(create).not.toHaveBeenCalled();
@@ -121,7 +149,7 @@ it("adopts an identical manually extracted bundle, updates across restarts and r
   await next.update();
   expect(next.version).toBe("v1.10.0");
   expect(files.get(source)?.text).toBe(revised[source]);
-  expect(files.get("jp-tax-okf/my-note.md")?.text).toBe("keep");
+  expect(files.get("Knowledge/jp-tax-okf/my-note.md")?.text).toBe("keep");
   expect(process).toHaveBeenCalledTimes(2);
   files.delete(source);
   release(revised, "1.10.0");
@@ -129,6 +157,18 @@ it("adopts an identical manually extracted bundle, updates across restarts and r
   expect(files.has(source)).toBe(true);
   release(original, "1.9.0");
   await expect(next.update()).rejects.toThrow("古い");
+});
+
+it("does not show an unrelated installation's version on a manually extracted bundle", async () => {
+  const { open, put } = fixture();
+  for (const [path, text] of Object.entries(original)) put(path, text);
+  const installer = open({ tag: "ontology-v1.0.0", hashes: { "other.md": "abc" }, checkedAt: "2025-01-01" });
+  expect(installer.file?.path).toBe(note);
+  expect(installer.version).toBeUndefined();
+  expect(installer.checkedAt).toBeUndefined();
+  release(original, "2.0.0");
+  await installer.update();
+  expect(installer.version).toBe("v2.0.0");
 });
 
 it("refuses to replace an unrelated file or any local edit before writing", async () => {
@@ -185,7 +225,15 @@ it("leaves the vault untouched on HTTP or digest failures", async () => {
 
 it.each([
   ["out-of-folder", { ...original, "other/x.md": "x" }],
-  ["unrelated file", { ...original, "jp-tax-okf/data.js": "x" }],
+  ["unrelated subfolder", { ...original, "Knowledge/other/ontologies/asset.md": definition }],
+  ["wrong topic", { ...original, [taxNotePaths.BlueReturn]: definition }],
+  ["missing topic", Object.fromEntries(Object.entries(original).filter(([name]) => name !== taxNotePaths.SharedExpense))],
+  ["missing guide", Object.fromEntries(Object.entries(original).filter(([name]) => !name.endsWith("/guide.md")))],
+  ["missing OKF", Object.fromEntries(Object.entries(original).filter(([name]) => !name.includes("/concepts/")))],
+  ["unexpected program", { ...original, "Knowledge/jp-tax-okf/computations/run.py": "x" }],
+  ["path traversal", { ...original, "Knowledge/jp-tax-okf/concepts/../extra.md": "x" }],
+  ["unused source", { ...original, "Knowledge/jp-tax-okf/sources/other.md": "x" }],
+  ["unrelated file", { ...original, "Knowledge/jp-tax-okf/data.js": "x" }],
   ["invalid ontology", { ...original, [note]: "broken" }],
   ["unrelated ontology", { ...original, [note]: definition.split(JP_TAX_PREFIX).join("https://example.org/other#") }],
   ["missing source", Object.fromEntries(Object.entries(original).filter(([name]) => name !== source))],

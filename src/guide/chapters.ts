@@ -57,7 +57,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "初めて使うときは「設定 → Accounting」で通貨と年度開始月を確認します。",
         "コマンドパレットで「Accounting: 帳簿を作成」を選びます。すでに帳簿があれば「Accounting: 帳簿を開く」を選びます。",
-        "「新規取引」で仕訳を保存し、「仕訳帳」で内容を確認します。個人事業の税務ルールは帳簿管理から取り込み、判定や更新ができます。",
+        "「新規取引」で仕訳を保存し、「仕訳帳」で内容を確認します。「個人事業の税務ルール」は帳簿管理の下部、「データ入出力」のすぐ上にあります。",
       ],
       tip: "デスクトップでは左リボンの本のアイコンで右の「帳簿管理」を開きます。ノートや PDF を開いても最後に選んだ帳簿に記帳できます。保存前に上部のパスを確認してください。モバイルの狭い画面では「帳簿管理」と「レポート」を切り替えます。",
     },
@@ -143,7 +143,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       topic: "jp-tax-okf", heading: "仕訳の入力中に個人事業の税務ルールを確認する",
       image: jaJpTax, alt: "取得価額15万円の資産について処理の候補と出典の件数が並ぶ判定画面。", wide: true,
       steps: [
-        "帳簿管理か「設定 → Accounting」で「税務ルールを取り込む」を押します。GitHub の最新の定義と出典を Vault 直下の jp-tax-okf フォルダに保存します。",
+        "帳簿管理か「設定 → Accounting」で「税務ルールを取り込む」を押します。Knowledge/jp-tax-okf/ に OKF と4分野の判定ノートを保存します。目次は index.md、判定ノートは ontologies/ にあります。",
         "摘要に「パソコン購入」と入力し、「減価償却・少額資産を確認」を押します。取引日と、借方が1行で円建ての正の整数なら金額が入ります。取得日と1単位の取得価額を確かめます。",
         "未確認の項目は空欄にし、判定結果の「出典」から資料を開きます。独自の定義は仕訳の「ルールで判定」から選択できます。",
       ],
@@ -356,12 +356,12 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       topic: "jp-tax-okf", heading: "Check Japanese tax rules while entering a transaction",
       image: enJpTax, alt: "Options and source counts for an asset costing ¥150,000.", wide: true,
       steps: [
-        "Extract the ZIP from takeshy/jp-tax-okf into your vault. Keep the sources folder beside ontology.md. The Japanese interface also offers install and update buttons in Bookkeeping and Accounting settings.",
-        "Click Check rules in the entry form. Choose jp-tax-okf/ontology.md if prompted. The Japanese rules cover assets, expenses, mixed household and business use, and blue return deductions.",
+        "Extract the ZIP from takeshy/jp-tax-okf into your vault. Open Knowledge/jp-tax-okf/index.md for the reference material. The Japanese interface also offers install and update buttons in Bookkeeping and Accounting settings.",
+        "Click Check rules in the entry form. If prompted, choose a note in Knowledge/jp-tax-okf/ontologies/. The Japanese rules cover assets, expenses, mixed household and business use, and blue return deductions.",
         "For an asset, check the suggested date and per-unit cost. The cost comes from a single positive whole-yen debit.",
         "Leave unknowns blank. Expand Sources to open the cited texts. Your entry stays unchanged.",
       ],
-      tip: "This sample has not received professional review. Check the dates and scope in ontology.md and update the rules and sources together.",
+      tip: "This sample has not received professional review. Check the dates and scope in each rule note and update the rules and sources together.",
     },
     {
       topic: "Business use", heading: "Enter a business use percentage",

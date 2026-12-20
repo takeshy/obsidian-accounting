@@ -16,6 +16,15 @@ export const taxSubjects = {
 };
 export type TaxSubject = keyof typeof taxSubjects;
 
+export const taxFolder = "Knowledge/jp-tax-okf";
+export const taxNotePaths: Record<TaxSubject, string> = {
+  Asset: taxFolder + "/ontologies/asset.md",
+  Expense: taxFolder + "/ontologies/expense.md",
+  SharedExpense: taxFolder + "/ontologies/shared-expense.md",
+  BlueReturn: taxFolder + "/ontologies/blue-return.md",
+};
+export const taxTopics = Object.keys(taxNotePaths) as TaxSubject[];
+
 /** Route to a questionnaire only. Never treat a keyword match as a tax fact. */
 export function taxSuggestion(narration: string, debits: Pick<Posting, "account">[]): TaxSubject | undefined {
   const accounts = debits.map(row => row.account);

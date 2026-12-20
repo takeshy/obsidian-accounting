@@ -3,7 +3,8 @@ import { createRoot } from "preact/compat/client";
 import { App, FuzzySuggestModal, getLanguage, Modal, normalizePath, Notice, TFile } from "obsidian";
 import type { Schema } from "onto-ts";
 import type { AccountingSettings } from "../types";
-import { initialRuleAnswers, JP_TAX_PREFIX, outsideTaxPeriod, percentToBasisPoints, taxSubjects, type TaxSubject, type RuleEntry } from "../core/rule-entry";
+import { initialRuleAnswers, JP_TAX_PREFIX, outsideTaxPeriod, percentToBasisPoints, taxNotePaths, taxSubjects, taxTopics, type TaxSubject, type RuleEntry } from "../core/rule-entry";
+import { notifyError } from "./notice";
 import { localDate } from "../format";
 import {
   checkRules,
@@ -23,7 +24,8 @@ const label = (en: string, ja: string) => getLanguage().startsWith("ja") ? ja : 
 /** Recognize OKF notes and standalone JSON-LD without reading every file in the vault. */
 export function findOntologyDocuments(app: App): TFile[] {
   return app.vault.getFiles()
-    .filter(file => /\.jsonld$/i.test(file.name) || /(?:^|\.)ontology\.(?:md|json)$/i.test(file.name)
+    .filter(file => taxTopics.some(topic => taxNotePaths[topic] === file.path)
+      || /\.jsonld$/i.test(file.name) || /(?:^|\.)ontology\.(?:md|json)$/i.test(file.name)
       || (file.extension === "md" && app.metadataCache.getFileCache(file)?.frontmatter?.type === "Ontology"))
     .sort((a, b) => a.path.localeCompare(b.path));
 }
@@ -52,13 +54,36 @@ export class RuleCheckModal extends Modal {
   }
 
   onOpen() {
-    this.setTitle(this.schema.title ?? label("Check rules", "ルールで判定"));
     this.modalEl.addClass("accounting-rule-modal");
     this.root = createRoot(this.contentEl);
+    this.renderBook();
+  }
+
+  private renderBook() {
+    this.setTitle(this.schema.title ?? label("Check rules", "ルールで判定"));
     const review: unknown = this.app.metadataCache.getFileCache(this.file)?.frontmatter?.stale_after;
-    this.root.render(<RuleCheck schema={this.schema} entry={this.entry} profile={this.profile}
+    const topic = this.schema.prefix === JP_TAX_PREFIX && taxTopics.find(name =>
+      taxNotePaths[name] === this.file.path && this.schema.concepts.has(name));
+    this.root?.render(<RuleCheck schema={this.schema} entry={this.entry} profile={this.profile}
+      bundle={topic ? {
+        topic, subjects: taxTopics.filter(name => this.app.vault.getFileByPath(taxNotePaths[name])),
+        switchTo: next => this.switchTopic(next),
+      } : undefined}
       review={typeof review === "string" && /^\d{4}-\d\d-\d\d$/.test(review) ? review : undefined}
       openSource={resource => this.openSource(resource)} />);
+  }
+
+  /** Keep the form mounted so answers survive a change of topic. Read just one definition. */
+  private async switchTopic(subject: TaxSubject) {
+    const file = this.app.vault.getFileByPath(taxNotePaths[subject]);
+    if (!file) throw new Error(label("Missing rule file", "判定ノートがありません") + " " + taxNotePaths[subject]);
+    const schema = loadRuleBook(await this.app.vault.cachedRead(file), getLanguage());
+    if (schema.prefix !== JP_TAX_PREFIX || !subjectConcepts(schema).includes(subject))
+      throw new Error(label("Unexpected rule definition", "判定ノートの内容を確認してください") + " " + file.path);
+    if (!this.root) return;
+    this.file = file;
+    this.schema = schema;
+    this.renderBook();
   }
 
   onClose() {
@@ -72,8 +97,8 @@ export class RuleCheckModal extends Modal {
     const path = !resource.startsWith("/") && this.app.vault.getFileByPath(resource)
       ? resource : normalizePath(`${folder === "/" ? "" : folder}/${resource.replace(/^\/+/, "")}`);
     if (this.schema.prefix === JP_TAX_PREFIX && !this.app.vault.getFileByPath(path)) {
-      new Notice(label("Source missing. Extract the sources folder alongside ontology.md.",
-        "出典が見つかりません。ontology.md と同じ場所に sources フォルダも展開してください。"));
+      new Notice(label("Source missing. Extract Knowledge/jp-tax-okf/sources/ at the vault root.",
+        "出典が見つかりません。Vault 直下の Knowledge/jp-tax-okf/sources/ を確認してください。"));
       return;
     }
     void this.app.workspace.openLinkText(path, this.file.path, "tab");
@@ -162,14 +187,17 @@ function FieldInput({ field, value, missing, onChange, percent }: {
   );
 }
 
-function RuleCheck({ schema, openSource, entry, review, profile }: {
+function RuleCheck({ schema, openSource, entry, review, profile, bundle }: {
+  bundle?: { topic: TaxSubject; subjects: TaxSubject[]; switchTo: (topic: TaxSubject) => Promise<void> };
   profile?: AccountingSettings["taxProfile"];
   schema: Schema; openSource: (resource: string) => void; entry?: RuleEntry; review?: string;
 }) {
   const lang = getLanguage();
-  const subjects = React.useMemo(() => subjectConcepts(schema), [schema]);
+  const subjects = React.useMemo(() => bundle?.subjects ?? subjectConcepts(schema), [schema, bundle]);
   const jp = schema.prefix === JP_TAX_PREFIX;
-  const [concept, setConcept] = React.useState(jp && entry?.subject && subjects.includes(entry.subject) ? entry.subject : subjects[0]);
+  const [selected, setConcept] = React.useState(jp && entry?.subject && subjects.includes(entry.subject) ? entry.subject : subjects[0]);
+  const concept = bundle?.topic ?? selected;
+  const [switching, setSwitching] = React.useState(false);
   const [showAll, setShowAll] = React.useState(false);
   const form: RuleForm = React.useMemo(() => ruleForm(schema, concept, lang), [schema, concept, lang]);
   const [bySubject, setBySubject] = React.useState(() => new Map<string, RuleAnswers>());
@@ -212,12 +240,15 @@ function RuleCheck({ schema, openSource, entry, review, profile }: {
       {subjects.length > 1 && (
         <div className="accounting-form">
           <label htmlFor="accounting-rule-subject">{label("What to check", "判定する対象")}</label>
-          <select id="accounting-rule-subject" value={concept} onChange={e => {
+          <select id="accounting-rule-subject" value={concept} disabled={switching} onChange={e => {
             const next = e.currentTarget.value;
-            setConcept(next);
+            if (bundle) {
+              setSwitching(true);
+              void bundle.switchTo(next as TaxSubject).catch(notifyError).finally(() => setSwitching(false));
+            } else setConcept(next);
             setShowAll(false);
           }}>
-            {subjects.map(name => <option key={name} value={name}>{jp && lang.startsWith("ja") && Object.prototype.hasOwnProperty.call(taxSubjects, name) ? taxSubjects[name as TaxSubject] : conceptLabel(schema, name, lang)}</option>)}
+            {subjects.map(name => <option key={name} value={name}>{jp && (bundle || lang.startsWith("ja")) && Object.prototype.hasOwnProperty.call(taxSubjects, name) ? taxSubjects[name as TaxSubject] : conceptLabel(schema, name, lang)}</option>)}
           </select>
         </div>
       )}

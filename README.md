@@ -125,10 +125,12 @@ An ontology defines what to check and which conditions apply. Accounting builds 
 
 ### Review a journal entry with jp-tax-okf
 
-1. Extract `jp-tax-okf-ontology.zip` from the [latest jp-tax-okf release](https://github.com/takeshy/jp-tax-okf/releases/latest) into your vault. Keep `sources/` next to `jp-tax-okf/ontology.md` so you can open the cited provisions and circulars. No AI plugin is required. The Japanese interface also offers [one-click installation](docs/jp-tax-install-ja.png) in Bookkeeping and Accounting settings.
-2. Click **Check rules** while entering a transaction or run **Accounting: Check rules with an OKF ontology** from the command palette. Choose `jp-tax-okf/ontology.md` if prompted.
+1. Extract `jp-tax-okf-ontology.zip` from the [latest jp-tax-okf release](https://github.com/takeshy/jp-tax-okf/releases/latest) into your vault. The ZIP places the OKF reference material and four rule notes in `Knowledge/jp-tax-okf/`. Open `index.md` there for the concepts, calculations and citations. No AI plugin is required. The Japanese interface also offers [one-click installation](docs/jp-tax-install-ja.png) in Bookkeeping and Accounting settings.
+2. Click **Check rules** while entering a transaction or run **Accounting: Check rules with an OKF ontology** from the command palette. If prompted, select the relevant note in `Knowledge/jp-tax-okf/ontologies/`. Accounting reads one topic at a time and keeps your answers while the window stays open.
 3. Choose an asset, general expense, mixed household and business expense, or blue return deduction. The rules and questions are in Japanese. When opened from an entry, the form suggests the transaction date for acquisition or its year for filing. A single debit with an account and a positive whole-yen amount also suggests an acquisition cost. Check the date and per-unit cost before relying on them.
 4. Leave unknown facts blank. For example, use an asset acquired on 2026-06-12 for ¥150,000. Answer No to lease, useful life under one year and non-core lending. Answer Yes to blue return and remaining within the annual cap. In the screenshot, the business has zero employees. Click **Sources** links to check the basis.
+
+In LLM Hub, Local LLM Hub or Gemini Helper, keep the knowledge folder set to `Knowledge`. Select **Knowledge → + → Ontologies** to test a topic one case at a time. To consult the reference material, enable OKF and choose **日本の所得税（個人事業）** under **Knowledge → + → OKF**.
 
 <img src="src/guide/en/jp-tax.png" width="560" alt="jp-tax-okf results and sources for a ¥150,000 asset in the English interface">
 
@@ -138,12 +140,12 @@ For mixed expenses, enter the business use percentage as `50` for 50% or `12.5` 
 
 #### Shortcuts in the Japanese interface
 
-- In **Bookkeeping** or **Settings → Accounting**, choose **税務ルールを取り込む** to install the rules and sources at `jp-tax-okf/` in the vault root. **税務判定** opens the installed bundle. [The card](docs/jp-tax-update-ja.png) shows the version and last successful check. **更新を確認** downloads and applies the latest version. Updates stop if a file to be replaced has local edits.
+- In **Bookkeeping** or **Settings → Accounting**, choose **税務ルールを取り込む** to install the rules and sources in `Knowledge/jp-tax-okf/`. **税務判定** opens the installed bundle. [The card](docs/jp-tax-update-ja.png) shows the version and last successful check. **更新を確認** downloads and applies the latest version. Updates stop if a file to be replaced has local edits.
 - The payee, narration and debit account suggest a questionnaire. [Computer purchases](docs/jp-tax-suggestion-ja.png) lead to asset checks, rent and utilities to business use, and other expenses to deductibility. These shortcuts open the Japanese bundle directly. Use **ルールで判定** for custom rules.
 - **青色申告特別控除** beside Year-End Close opens the blue return questions. A January-start ledger supplies its year. Check the actual filing year before answering.
 - [Business settings](src/guide/ja/settings.png) under **設定 → Accounting → 事業者設定** let you save optional defaults for blue return status and employee count in the current vault. Overrides in the dialog leave both the settings and the transaction unchanged.
 
-This sample has not received professional tax review. Check the covered years and assumptions in `ontology.md`. It does not calculate tax amounts or change the journal entry. Update the rules and source folder together when the publisher revises them.
+This sample has not received professional tax review. Check the covered years and assumptions at the top of each rule note. It does not calculate tax amounts or change the journal entry. Update the rules and source folder together when the publisher revises them.
 
 ### Try a sample policy
 

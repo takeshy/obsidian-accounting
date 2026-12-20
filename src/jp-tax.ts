@@ -2,13 +2,24 @@ import { localDate } from "./format";
 import { unzipSync } from "fflate";
 import { requestUrl, type App, type TFile } from "obsidian";
 import { validateOntology } from "onto-ts";
-import { JP_TAX_PREFIX } from "./core/rule-entry";
+import { JP_TAX_PREFIX, taxFolder as folder, taxNotePaths, taxTopics, type TaxSubject } from "./core/rule-entry";
 import { subjectConcepts } from "./core/rule-check";
 
 const repo = "takeshy/jp-tax-okf";
 const assetName = "jp-tax-okf-ontology.zip";
-const folder = "jp-tax-okf";
-const ontology = folder + "/ontology.md";
+const definitions = new Set(Object.values(taxNotePaths));
+const required = [
+  "index.md", "log.md", "LICENSE", "concepts/index.md", "computations/index.md", "sources/index.md",
+  "references/data/taiyo-nensu.json", "references/data/teigaku-shokyakuritsu.json",
+].map(name => folder + "/" + name);
+
+function allowedFile(path: string) {
+  if (definitions.has(path) || required.includes(path)) return true;
+  if (!path.startsWith(folder + "/")) return false;
+  const relative = path.slice(folder.length + 1);
+  return /^(?:sources|concepts(?:\/(?:aoiro|genka-shokyaku))?|computations)\/[a-z0-9-]+\.md$/.test(relative)
+    && !/\/(?:con|prn|aux|nul|com\d|lpt\d)\.md$/.test(relative);
+}
 const maxZip = 4 * 1024 * 1024;
 const maxText = 12 * 1024 * 1024;
 const releaseTag = /^ontology-v\d{1,8}\.\d{1,8}\.\d{1,8}$/;
@@ -31,7 +42,7 @@ function unpack(bytes: ArrayBuffer) {
   const files = unzipSync(new Uint8Array(bytes), {
     filter({ name, originalSize }) {
       total += originalSize;
-      if (!/^jp-tax-okf\/(?:(?:index|log|ontology)\.md|LICENSE|sources\/[a-z0-9-]+\.md)$/.test(name)
+      if (!allowedFile(name)
           || seen.has(name) || seen.size >= 256 || !originalSize || total > maxText) {
         throw new Error("配布 ZIP に想定外のファイルがあります。");
       }
@@ -41,15 +52,33 @@ function unpack(bytes: ArrayBuffer) {
   });
   const decode = new TextDecoder("utf-8", { fatal: true });
   const texts = new Map(Object.entries(files).map(([path, data]) => [path, decode.decode(data)]));
-  const result = validateOntology(texts.get(ontology) ?? "", { lang: "ja" });
-  if (!result.ok || result.schema.prefix !== JP_TAX_PREFIX || !subjectConcepts(result.schema).length
-      || !result.schema.sources.size || !["index.md", "log.md", "LICENSE"].every(name => texts.has(folder + "/" + name))) {
-    throw new Error("jp-tax-okf の定義または配布ファイルが不正です。");
+  if (!required.every(name => texts.has(name))) {
+    throw new Error("jp-tax-okf の配布ファイルが不足しています。");
   }
-  for (const { resource } of result.schema.sources.values()) {
-    if (!resource?.startsWith("/sources/") || !texts.has(folder + resource)) {
-      throw new Error("配布 ZIP に必要な出典がありません。");
+  const index = folder + "/sources/index.md";
+  const referenced = new Set<string>([index]);
+  for (const [, name] of texts.get(index)!.matchAll(/\]\(([a-z0-9-]+\.md)\)/g)) {
+    const path = folder + "/sources/" + name;
+    if (!texts.has(path)) throw new Error(`出典の目次にある「${path}」がありません。`);
+    referenced.add(path);
+  }
+  for (const subject of taxTopics) {
+    const path = taxNotePaths[subject];
+    const result = validateOntology(texts.get(path) ?? "", { lang: "ja" });
+    const subjects = result.ok ? subjectConcepts(result.schema) : [];
+    if (!result.ok || result.schema.prefix !== JP_TAX_PREFIX || !result.schema.sources.size
+        || subjects.length !== 1 || subjects[0] !== subject) {
+      throw new Error(`配布 ZIP の「${path}」が見つからないか、定義が不正です。`);
     }
+    for (const { resource } of result.schema.sources.values()) {
+      if (!resource || resource === index || !referenced.has(resource)) {
+        throw new Error(`「${path}」に必要な出典がありません。`);
+      }
+    }
+  }
+  for (const path of texts.keys()) {
+    if (path.startsWith(folder + "/sources/") && !referenced.has(path))
+      throw new Error("配布 ZIP に未参照の出典があります。");
   }
   return texts;
 }
@@ -135,10 +164,15 @@ async function install(app: App, previous: JpTaxInstallation | undefined,
     });
   };
   try {
-    for (const path of [folder, folder + "/sources"]) {
+    const folders = new Set<string>();
+    for (const { path } of changes) {
+      for (let slash = path.indexOf("/"); slash !== -1; slash = path.indexOf("/", slash + 1))
+        folders.add(path.slice(0, slash));
+    }
+    for (const path of folders) {
       if (!vault.getFolderByPath(path)) await vault.createFolder(path);
     }
-    changes.sort((a, b) => Number(a.path === ontology) - Number(b.path === ontology));
+    changes.sort((a, b) => Number(definitions.has(a.path)) - Number(definitions.has(b.path)));
     for (const { path, text, existing } of changes) {
       if (existing) {
         const { file, before } = existing;
@@ -158,7 +192,7 @@ async function install(app: App, previous: JpTaxInstallation | undefined,
     for (const restore of undo.reverse()) {
       try { await restore(); } catch { failed = true; }
     }
-    if (failed) throw new Error("更新を中止しました。復元できなかったファイルがあるため、jp-tax-okf フォルダを確認してください。");
+    if (failed) throw new Error(`復元できなかったファイルがあります。${folder} を確認してください。`);
     throw error;
   }
   return { record, changed: true };
@@ -169,9 +203,18 @@ export class JpTaxInstaller {
   constructor(private app: App, private current: JpTaxInstallation | undefined,
     private remember: (record: JpTaxInstallation) => Promise<void>) {}
 
-  get file() { return this.app.vault.getFileByPath(ontology); }
-  get version() { return this.file && this.current?.tag.replace(/^ontology-/, ""); }
-  get checkedAt() { return this.file && this.current?.checkedAt; }
+  get file() { return this.fileFor(); }
+  fileFor(subject: TaxSubject = "Asset") {
+    const { vault } = this.app;
+    if (!taxTopics.every(topic => vault.getFileByPath(taxNotePaths[topic]))) return null;
+    return vault.getFileByPath(taxNotePaths[subject]);
+  }
+  private get installed() {
+    const file = this.file;
+    return file && this.current?.hashes?.[file.path] ? this.current : undefined;
+  }
+  get version() { return this.installed?.tag.replace(/^ontology-/, ""); }
+  get checkedAt() { return this.installed?.checkedAt; }
   private listeners = new Set<() => void>();
   subscribe = (callback: () => void) => {
     this.listeners.add(callback);

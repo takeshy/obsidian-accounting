@@ -247,7 +247,7 @@ export default class AccountingPlugin extends Plugin {
   };
   checkTax = (entry?: RuleEntry) => this.checkRules(entry, true);
   checkRules(entry?: RuleEntry, taxOnly = false) {
-    const files = taxOnly ? [this.jpTax.file].filter((file): file is TFile => !!file) : findOntologyDocuments(this.app);
+    const files = taxOnly ? [this.jpTax.fileFor(entry?.subject)].filter((file): file is TFile => !!file) : findOntologyDocuments(this.app);
     const open = (file: TFile) => { void RuleCheckModal.open(this.app, file, entry, this.preferences.accountingSettings.taxProfile).catch(notifyError); };
     if (files.length === 0) {
       if (!getLanguage().startsWith("ja")) {
@@ -260,7 +260,7 @@ export default class AccountingPlugin extends Plugin {
       modal.onClose = () => root.unmount();
       root.render(<div className="accounting-settings">
         {taxOnly ? "初回は税務ルールを取り込み、続けて「税務判定」を押してください。" : "Vault に判定用の定義がありません。お持ちの .jsonld ファイルや ontology.md を置くか、次の見本を取り込めます。"}
-        <JpTaxPanel installer={this.jpTax} onCheck={file => { modal.close(); open(file); }} />
+        <JpTaxPanel installer={this.jpTax} onCheck={() => { modal.close(); this.checkTax(entry); }} />
       </div>);
       modal.open();
       return;
