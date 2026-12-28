@@ -147,6 +147,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "帳簿管理か「設定 → Accounting」で「税務ルールを取り込む」を押します。Knowledge/jp-tax-okf/ に OKF と4分野の判定ノートを保存します。目次は index.md、判定ノートは ontologies/ にあります。",
         "摘要に「パソコン購入」と入力し、「減価償却・少額資産を確認」を押します。取引日と、借方が1行で円建ての正の整数なら金額が入ります。取得日と1単位の取得価額を確かめます。",
+        "減価償却の「確認する処理」で一つ選ぶと、その処理が候補に含まれるか分かります。未回答でも候補は表示されます。",
         "未確認の項目は空欄にし、判定結果の「出典」から資料を開きます。独自の定義は仕訳の「ルールで判定」から選択できます。",
       ],
       tip: "専門家未確認の見本です。「更新を確認」で最新版を適用します。手元の編集がある場合は更新を中止します。",
@@ -363,6 +364,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
         "Extract the ZIP from takeshy/jp-tax-okf into your vault. Open Knowledge/jp-tax-okf/index.md for the reference material. The Japanese interface also offers install and update buttons in Bookkeeping and Accounting settings.",
         "Click Check rules in the entry form. If prompted, choose a note in Knowledge/jp-tax-okf/ontologies/. The Japanese rules cover assets, expenses, mixed household and business use, and blue return deductions.",
         "For an asset, check the suggested date and per-unit cost. The cost comes from a single positive whole-yen debit.",
+        "Optionally choose one method under 確認する処理 to check it against the candidates.",
         "Leave unknowns blank. Expand Sources to open the cited texts. Your entry stays unchanged.",
       ],
       tip: "This sample has not received professional review. Check the dates and scope in each rule note and update the rules and sources together.",

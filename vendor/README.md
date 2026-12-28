@@ -1,6 +1,6 @@
 # Ontology form
 
-Version 0.7.0 was packed from obsidian-llm-hub-common 9101df4 for onto-ts 1.0.0. Archive integrity is sha512-YFB1NQ89tnf0cAnswr9DKQyVDUec7D4zpDTYVqTbVwOfogB5I9+OWUPTjATYlFa79Fka9gnbQ/aASHB/l91Q9A==.
+Version 0.10.1 was packed from obsidian-llm-hub-common a09a864 for onto-ts 1.2.0. Archive integrity is sha512-xuxKKBOkSIsZodHcKnJ5k79ADI6uJrRcyonLFNp7dIkpAEx5HCglMEHgxnFuaC9EnihtyyoUeD3uc3wsEwojKw==.
 
 The `obsidian-ontology-form` package contains the same Preact form used by LLM Hub, Local LLM Hub and Gemini Helper. The source lives in `src/ontology-form/` and `ontology-form.css` in [obsidian-llm-hub-common](https://github.com/takeshy/obsidian-llm-hub-common). Accounting supplies its own Preact and onto-ts dependencies. No AI plugin is needed at runtime.
 

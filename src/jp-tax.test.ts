@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { zipSync, strToU8 } from "fflate";
-import { ontologyDocument } from "onto-ts";
+import { readFileSync } from "node:fs";
+import { extractOntologyTests, ontologyDocument } from "onto-ts";
+import { evaluateRules, loadRuleBook, ruleForm, subjectConcepts } from "./core/rule-check";
 import type { App } from "obsidian";
 import { beforeEach, expect, it, vi } from "vitest";
 import { JP_TAX_PREFIX, taxNotePaths, taxTopics, type TaxSubject } from "./core/rule-entry";
@@ -40,6 +42,10 @@ const revised = { ...original, [note]: definition + "\n更新", [source]: "新�
 
 function release(files = original, version = "1.0.0", invalidDigest = false) {
   const bytes = zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])));
+  releaseBytes(bytes, version, invalidDigest);
+}
+
+function releaseBytes(bytes: Uint8Array, version: string, invalidDigest = false) {
   const digest = createHash("sha256").update(bytes).digest("hex");
   request.mockResolvedValueOnce({ status: 200, json: {
     tag_name: "ontology-v" + version, draft: false, prerelease: false, assets: [{
@@ -96,6 +102,54 @@ it("only requests the published bundle on demand, writes the rule last and coale
   for (const subject of taxTopics) expect(installer.fileFor(subject)?.path).toBe(taxNotePaths[subject]);
   expect(remember.mock.calls[0][0].hashes[note]).toMatch(/^[a-f0-9]{64}$/);
   expect(installer.pending).toBeUndefined();
+});
+
+it("installs a single-choice asset method and keeps the enumeration out of the subject list", async () => {
+  const asset = ontologyDocument({
+    format: "onto-schema/1", prefix: JP_TAX_PREFIX,
+    sources: { rule: { title: "例", resource: source } },
+    properties: { method: { type: "object", range: "AssetMethod", functional: true, multiple: false } },
+    concepts: {
+      Asset: { properties: ["method"] },
+      AssetMethod: { oneOf: ["shogaku", "ikkatsu", "chusho_tokurei", "normal"] },
+      Selected: { subClassOf: ["Asset"], equivalentTo: [{ op: "hasValue", property: "method", value: "normal" }], sources: ["rule"] },
+    },
+  });
+  const { installer, files } = fixture();
+  release({ ...original, [note]: asset });
+  await installer.update();
+  const schema = loadRuleBook(files.get(note)!.text, "ja");
+  expect(subjectConcepts(schema)).toEqual(["Asset"]);
+  const form = ruleForm(schema, "Asset", "ja");
+  const field = form.fields.find(f => f.key === "method")!;
+  expect(field.multiple).toBe(false);
+  expect(field.choices?.map(c => c.value)).toEqual(["shogaku", "ikkatsu", "chusho_tokurei", "normal"]);
+  const check = (method?: string) => evaluateRules(form, { values: { method }, related: {} }).results[0];
+  expect(check()).toMatchObject({ status: "unknown", missing: ["method"] });
+  expect(check("normal").status).toBe("entailed");
+  expect(check("ikkatsu").status).toBe("refuted");
+  expect(() => check("typo")).toThrow(/method/);
+});
+
+// Exercise the real release archive when developing the two repositories together.
+const archive = process.env.JP_TAX_OKF_ZIP;
+if (archive) it("installs the supplied jp-tax-okf ZIP and runs every example through the Accounting form", async () => {
+  const { installer, files } = fixture();
+  releaseBytes(new Uint8Array(readFileSync(archive)), "1.0.0");
+  await installer.update();
+  for (const subject of taxTopics) {
+    const text = files.get(taxNotePaths[subject])!.text;
+    const form = ruleForm(loadRuleBook(text, "ja"), subject, "ja");
+    if (subject === "Asset") expect(form.fields.find(f => f.key === "method")?.choices).toHaveLength(4);
+    const tests = extractOntologyTests(text);
+    expect(tests.length).toBeGreaterThan(0);
+    for (const block of tests) {
+      const { individuals, expected } = JSON.parse(block);
+      const [id] = Object.keys(individuals);
+      const { results } = evaluateRules(form, { values: individuals[id].values, related: {} });
+      expect(Object.fromEntries(results.map(r => [r.concept, r.status])), id).toEqual(expected[id]);
+    }
+  }
 });
 
 it("repairs a missing topic and protects edits to every split note", async () => {

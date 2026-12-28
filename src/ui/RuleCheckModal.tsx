@@ -118,6 +118,11 @@ function RuleCheck({ app, file, schema, openSource, entry, review, profile, bund
         {(entry || profile) && (concept === "Asset" || concept === "BlueReturn") && label(
           " Check the suggested values. Changes here leave the entry unchanged.",
           "初期値は候補です。判定欄で修正しても仕訳は変わりません。")}
+        {concept === "Asset" && schema.properties.get("method")?.range === "AssetMethod" &&
+          <div>{label(
+            "Optional method check — shogaku (expense in full), ikkatsu (pooled), chusho_tokurei (small business exception), normal (ordinary depreciation).",
+            "確認する処理は任意です。shogaku（少額資産等）、ikkatsu（一括償却）、chusho_tokurei（中小特例）、normal（通常償却）から一つ選べます。",
+          )}</div>}
       </div>} />
     <p className="accounting-rule-disclaimer">
       {label(

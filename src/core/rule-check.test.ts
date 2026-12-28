@@ -117,7 +117,7 @@ describe("JSON-LD rules without declared subjects", () => {
   });
 });
 
-describe("onto-ts 1.0 decision forms", () => {
+describe("onto-ts decision forms", () => {
   const example = (name: string) => readFileSync(new URL("../../node_modules/onto-ts/examples/" + name, import.meta.url), "utf8");
 
   it("keeps repeated line items separate and waits for an explicit complete list", () => {

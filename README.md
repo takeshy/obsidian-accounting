@@ -130,6 +130,8 @@ An ontology defines what to check and which conditions apply. Accounting builds 
 3. Choose an asset, general expense, mixed household and business expense, or blue return deduction. The rules and questions are in Japanese. When opened from an entry, the form suggests the transaction date for acquisition or its year for filing. A single debit with an account and a positive whole-yen amount also suggests an acquisition cost. Check the date and per-unit cost before relying on them.
 4. Leave unknown facts blank. For example, use an asset acquired on 2026-06-12 for ¥150,000. Answer No to lease, useful life under one year and non-core lending. Answer Yes to blue return and remaining within the annual cap. In the screenshot, the business has zero employees. Click **Sources** links to check the basis.
 
+Update Accounting to 0.10.0 or later before installing notes with `owl:oneOf`. In the updated asset note, **確認する処理** lets you check one method against the candidates. Choose `shogaku` (expense in full), `ikkatsu` (pooled), `chusho_tokurei` (small business exception) or `normal` (ordinary depreciation). Leaving this field blank still shows all candidates. The choice leaves your entry unchanged.
+
 In LLM Hub, Local LLM Hub or Gemini Helper, keep the knowledge folder set to `Knowledge`. Select **Knowledge → + → Ontologies** to test a topic one case at a time. To consult the reference material, enable OKF and choose **日本の所得税（個人事業）** under **Knowledge → + → OKF**.
 
 <img src="src/guide/en/jp-tax.png" width="560" alt="jp-tax-okf results and sources for a ¥150,000 asset in the English interface">
