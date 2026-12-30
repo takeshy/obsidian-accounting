@@ -62,6 +62,42 @@ export interface PickedReceipt {
 
 export type Attachment = string | File | PickedReceipt;
 
+/** Check linked receipts in this ledger only. A size match alone is never a duplicate. */
+export async function receiptDuplicate(vault: Vault, rows: Transaction[], attachment: Attachment,
+  editingId: string | null = null, signal?: AbortSignal): Promise<Transaction | undefined> {
+  if (!attachment) return;
+  const path = typeof attachment === "string" ? attachment : "move" in attachment ? attachment.path : "";
+  const documents = new Map<string, Transaction>();
+  for (const txn of rows) {
+    if (txn.id === editingId || txn.generatedPad) continue;
+    const linked = getTxnMeta(txn.metadata, "document");
+    if (!linked || !receiptMime(linked.split(".").pop() ?? "")) continue;
+    if (linked === path) return txn;
+    documents.set(linked, txn);
+  }
+  if (!documents.size) return;
+  const file = typeof attachment === "string" || "move" in attachment ? undefined : attachment;
+  const source = path ? vault.getFileByPath(path) : null;
+  const size = file?.size ?? source?.stat.size;
+  if (!size || size > 10 * 1024 * 1024 || (source && !receiptMime(source.extension))) return;
+  let incoming: Uint8Array | undefined;
+  for (const [name, txn] of documents) {
+    signal?.throwIfAborted();
+    const existing = vault.getFileByPath(name);
+    if (!existing || existing.stat.size !== size) continue;
+    incoming ??= new Uint8Array(await (file ? file.arrayBuffer() : vault.readBinary(source!)));
+    let other: Uint8Array;
+    try { other = new Uint8Array(await vault.readBinary(existing)); }
+    catch { continue; } // An unavailable historical attachment must not block a new receipt.
+    if (incoming.length === other.length && incoming.every((byte, i) => byte === other[i])) return txn;
+  }
+}
+
+export function duplicateReceiptMessage(txn: Transaction, action: "send" | "save") {
+  return tFormat(action === "send" ? "receipt.duplicateSend" : "receipt.duplicateSave",
+    txn.date, txn.payee || txn.narration, getTxnMeta(txn.metadata, "document"));
+}
+
 // A picked file is only moved once the entry passes validation. Existing
 // document metadata and device uploads follow their own save paths.
 export async function savePickedReceipt(

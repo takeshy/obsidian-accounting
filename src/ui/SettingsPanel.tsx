@@ -4,12 +4,13 @@
 
 import * as React from "preact/compat";
 import { Notice, type TFile } from "obsidian";
+import type { AiProviders } from "../ai/providers";
 import type { JpTaxInstaller } from "../jp-tax";
 import { Icon } from "./Icon";
 import { notifyError } from "./notice";
 import { t, setLanguage, getLanguage } from "../i18n";
 
-import { AccountingSettings, DEFAULT_SETTINGS } from "../types";
+import { AccountingSettings, DEFAULT_SETTINGS, type DecisionSettings } from "../types";
 
 const currencies = [
   "JPY", "USD", "EUR", "GBP", "CNY", "KRW", "TWD", "HKD", "SGD", "AUD",
@@ -17,6 +18,7 @@ const currencies = [
 ];
 
 interface PluginAPI {
+  ai: AiProviders;
   openGuide: () => void;
   jpTax: JpTaxInstaller;
   checkTax: () => void;
@@ -80,6 +82,27 @@ export function JpTaxPanel({ installer, onCheck }: {
       </div>
     </section>
   );
+}
+
+function DecisionOptions({ ai, value, change }: {
+  ai: AiProviders; value?: DecisionSettings; change: (value?: DecisionSettings) => void;
+}) {
+  const models = React.useSyncExternalStore(ai.subscribe, ai.decisionSnapshot);
+  const selected = value ? value.provider + ":" + value.modelId : "";
+  const unavailable = !!value && !models.some(m => m.provider === value.provider && m.id === value.modelId);
+  return <section className="accounting-decision-settings">
+    <label htmlFor="accounting-decision">Decisions API</label>
+    <select id="accounting-decision" value={selected} disabled={!models.length && !value}
+      onChange={e => {
+        const match = models.find(m => m.provider + ":" + m.id === e.currentTarget.value);
+        change(match && { provider: match.provider, modelId: match.id });
+      }}>
+      <option value="">{t("decision.off")}</option>
+      {unavailable && <option value={selected} disabled>{t("decision.unavailable")}</option>}
+      {models.map(m => <option key={m.provider + ":" + m.id} value={m.provider + ":" + m.id}>{m.name}</option>)}
+    </select>
+    <small>{t(unavailable || !models.length ? "decision.setup" : "decision.settings")}</small>
+  </section>;
 }
 
 export function SettingsPanel(props: SettingsPanelProps) {
@@ -203,6 +226,9 @@ export function SettingsPanel(props: SettingsPanelProps) {
           ))}
         </select>
       </div>
+
+      <DecisionOptions ai={props.api.ai} value={settings.decision}
+        change={decision => setLocalSettings(prev => ({ ...prev, decision }))} />
 
       {japanese && <details className="accounting-tax-profile">
         <summary>事業者設定（税務判定の初期値）</summary>

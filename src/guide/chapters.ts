@@ -2,8 +2,15 @@ import jaHome from "./ja/home.png";
 import jaSettings from "./ja/settings.png";
 import jaCreate from "./ja/create.png";
 import jaEntry from "./ja/entry.png";
+import jaHousehold from "./ja/household.png";
+import jaHouseholdCharts from "./ja/household-charts.png";
+import jaHouseholdComparison from "./ja/household-comparison.png";
+import jaTags from "./ja/tags.png";
+import jaSplit from "./ja/split.png";
 import jaAi from "./ja/ai.png";
 import jaReview from "./ja/review.png";
+import jaMixedReceipt from "./ja/receipt-mixed.png";
+import jaDecisions from "./ja/decisions.png";
 import jaShare from "./ja/share.png";
 import jaOntology from "./ja/ontology.png";
 import jaRuleCheck from "./ja/rule-check.png";
@@ -22,8 +29,15 @@ import enHome from "./en/home.png";
 import enSettings from "./en/settings.png";
 import enCreate from "./en/create.png";
 import enEntry from "./en/entry.png";
+import enHousehold from "./en/household.png";
+import enHouseholdCharts from "./en/household-charts.png";
+import enHouseholdComparison from "./en/household-comparison.png";
+import enTags from "./en/tags.png";
+import enSplit from "./en/split.png";
 import enAi from "./en/ai.png";
 import enReview from "./en/review.png";
+import enMixedReceipt from "./en/receipt-mixed.png";
+import enDecisions from "./en/decisions.png";
 import enShare from "./en/share.png";
 import enOntology from "./en/ontology.png";
 import enRuleCheck from "./en/rule-check.png";
@@ -70,13 +84,14 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
         "年度開始月を確認して「保存」を押します。初期値は1月です。",
         "任意で「事業者設定」を開き、青色申告の有無、従業員数を入力して「保存」を押します。この Vault での初期値です。未設定にも戻せます。",
       ],
-      tip: "新規帳簿の初期科目は通貨によって変わります。JPY では個人事業主向けの科目を用意しています。既存帳簿の通貨はファイル内の operating_currency が優先されます。",
+      tip: "新規帳簿の初期科目は帳簿の種類で決まります。JPY の初期選択は「事業用（個人事業主）」です。既存帳簿の通貨はファイル内の operating_currency が優先されます。",
     },
     {
       topic: "帳簿の作成と選択", heading: "年度ごとにファイルを作る",
       image: jaCreate, alt: "帳簿を作成する画面で Vault 内のパスに books/2026.bean を指定した例。", wide: true,
       steps: [
         "コマンドパレットで「Accounting: 帳簿を作成」を選びます。",
+        "「事業用（個人事業主）」と「家計簿」は別々に作成します。家計簿の「新規取引」では支出・収入・振替を選び、金額を1回入力します。",
         "保存先とファイル名を確認し、「作成」を押します。例の books/2026.bean は books フォルダの 2026 年度分です。",
         "この例を試すには、練習用の円建て帳簿で「新規取引」を開き、期首の日付で借方「現金」と貸方「元入金」にそれぞれ 50000 を入力して保存します。",
         "既存の帳簿は Vault に置き、「Accounting: 帳簿を開く」から選びます。Beancount 形式の .beancount、.bean、.ledger に対応しています。",
@@ -89,12 +104,75 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "「新規取引」で日付を 6 月 12 日、取引先を「文具店」、摘要を「ノートとペン」にします。",
         "借方は増えた費用の「消耗品費」、貸方は減った資産の「現金」を選び、両方に 1200 と入力します。",
-        "「タグ・メモ・その他の設定」を開くと、#office ^order-12 のようにタグとリンクをスペースで区切って入力できます。メモ、定期仕訳、未確定、全科目表示もここで設定します。",
+        "「タグとリンク」には #事務用品 ^order-12 のようにスペースで区切って入力します。メモ、定期仕訳、未確定、全科目表示は「メモ・その他の設定」で指定します。",
         "「添付ファイル」を開きます。「Vaultから選択」で選んだファイルは保存時に移動します。移動のチェックは初回オンで、次回から前回の選択を引き継ぎます。オフなら元の場所を参照します。「アップロード」は端末からコピーします。2026.beancount の6月分は 2026-receipts/06/ に入ります。",
         "金額が空欄の行で「差額を入力」を押すと、同じ通貨の残額が入ります。",
         "借方と貸方の合計を確認し「保存」を押します。新規取引の「保存して次へ」は日付だけを残し、次の入力を始めます。",
       ],
       tip: "複数の科目に分けるときは「＋ 追加」を押します。単一通貨なら金額を 1 行だけ空欄にすると残額を自動計算できます。",
+    },
+    {
+      topic: "家計簿", heading: "食費や給与を家計簿につける",
+      image: jaHousehold, alt: "家計簿の支出で、食費1,500円を現金で支払う例。",
+      steps: [
+        "「帳簿を作成」で「家計簿」を選びます。保存先の例は accounting/household/2026.beancount です。",
+        "「新規取引 → 支出」を選び、金額に1500、費目に「食費」、支払元に「現金」を指定します。レストランでの食事なら「#外食」を押して保存します。",
+        "給与の受け取りは「収入」で費目と入金先を選びます。カード代金の引き落としは「振替」で支払元を銀行預金、入金先をクレジットカードにします。",
+      ],
+      tip: "事業用の帳簿も開いているときは、タブで記帳先を切り替えます。年度繰越はそれぞれの帳簿で行います。",
+    },
+    {
+      topic: "家計の概要", heading: "今月の収支と外食費の推移を見る",
+      image: jaHouseholdCharts, alt: "12月の収入265,000円、支出170,600円、収支94,400円、貯蓄率35.6%。食費を選び、外食14,400円の累計を表示。", wide: true,
+      steps: [
+        "家計簿で「家計の概要」を開きます。最初は今日までに記帳した直近の月が表示されます。矢印で前後の月に移動できます。",
+        "「費目別の支出」で食費を選びます。タグ別の内訳で #外食 を押すと、日付、取引先、金額がわかります。複数タグの取引は先頭のタグに含めます。",
+        "「純資産の推移」のリストで食費の累計や #外食 の累計に切り替えます。グラフにポインターを合わせるか、グラフを選んで左右キーで日ごとの金額を確認します。",
+        "「今年度」など複数月の期間を選ぶと、月別の収入と支出を比較できます。タグのグラフも月ごとの金額に変わります。",
+      ],
+      tip: "貯蓄率は（収入 − 支出）÷ 収入の百分率です。口座間の振替やカード代金の引き落としは支出に含めません。",
+    },
+    {
+      topic: "前月比・前年度比", heading: "食費が増えた理由を調べる",
+      image: jaHouseholdComparison, alt: "家計の概要で前月比を選択。支出は前月より5,300円減少。食費の外食に絞ったグラフに前月の累計を破線で表示。", wide: true,
+      steps: [
+        "家計の概要で「前月比」か「前年同月比」を選びます。月の途中なら「今日までの実績で比較」をオンにすると、比較先も同じ日付までになります。",
+        "「費目・タグ別の増減」を開き、「食費」を押します。例では外食が9,600円から14,400円に増えています。複数タグの取引は先頭のタグで比較します。",
+        "推移のリストから食費の #外食 を選ぶと、比較先が破線で表示されます。「今年度」を押すと前年度の月別推移と比較できます。",
+        "家計簿の「期間比較」では、基準月を選び「前年度と比較（通年）」にすると、その月が属する年度と前年度を科目別に比べられます。",
+      ],
+      tip: "年度ごとの帳簿は同じフォルダで 2025.beancount、2026.beancount のようにそろえます。比較先が見つからない場合は増減を表示しません。",
+    },
+    {
+      topic: "タグ別集計", heading: "食費のうち外食にいくら使ったかを見る",
+      image: jaTags, alt: "食費5,900円の内訳。自炊3,000円、外食2,400円、カフェ500円で、外食の明細を表示。", wide: true,
+      steps: [
+        "費目は「食費」のまま、食材の購入には #自炊、飲食店での食事には #外食 を付けます。「タグとリンク」の下の候補を押すか、文字を入力して候補を絞り、矢印キーと Enter で選びます。",
+        "「タグ別集計」を開き、期間と「支出 → 食費」を選びます。タグごとに金額、割合、件数が表示されます。「#外食」を押すと日付や取引先を確認できます。",
+        "「#外食 #家族」のように複数のタグがある取引は、それぞれのタグに含まれます。用途別に合計を合わせるには、用途を先に入力し「先頭のタグだけで集計する」にチェックを入れます。",
+      ],
+      tip: "「タグとリンク」は取引全体に付きます。家計簿で食費と日用品費を分けたときは、食費の「この行のタグ」で食費だけに #自炊 などを付けられます。",
+    },
+    {
+      topic: "家事按分の記帳", heading: "共通の支払いを事業と家計に分ける",
+      image: jaSplit, alt: "通信費10,001円の事業割合を30%に指定し、事業分3,000円、家計分7,001円を表示。",
+      steps: [
+        "円建ての事業帳簿で「新規取引 → 家事按分」を選びます。費用科目を選び、支払総額と事業割合を入力します。事業分の1円未満を切り捨て、残りを家計分にします。",
+        "支払元と実際に使った口座を選びます。事業から払うと家計分を事業主貸に、家計から払うと事業分を事業主借に記帳します。",
+        "同年度の円建て家計簿と費目を選び、両方のパスを確認して「両方に保存」を押します。事業帳簿だけに保存することもできます。",
+      ],
+      tip: "修正や削除は事業側の仕訳帳から行います。同じ費用科目の前回の割合と根拠を再利用できます。",
+    },
+    {
+      topic: "Decisions API", heading: "科目と食費のタグを提案してもらう",
+      image: jaDecisions, alt: "ラーメンの昼食に対し、OpenRouter の Jev が食費と #外食 を提案した例。",
+      steps: [
+        "LLM Hub で Gemini・OpenRouter・TypeSafe のいずれか、または Gemini Helper で Gemini を設定します。「設定 → Accounting → Decisions API」で、表示された判定モデルと連携先を確認して選び、「保存」を押します。Accounting にキーを入力する必要はありません。",
+        "「新規取引」で取引先か摘要を入力し、送信先を確認して「送信して科目を提案」を押します。例では「食費 #外食」を適用し、金額と支払元を確認してから保存します。",
+        "「銀行CSV取込」では、未分類の明細を20件ずつ送れます。重複候補や、履歴・ルール・手入力で科目を選んだ行は対象外です。提案を修正してから取り込めます。",
+        "レシートは画像対応モデルで読み取ります。追加の判定を有効にすると、読み取った店名・品名または摘要と科目候補を判定サービスに送ります。送信前にチェックを外すとその回は追加判定を省きます。",
+      ],
+      tip: "初期設定はオフです。手入力とCSVではチャットモデルを使いません。判定サービスの利用料がかかる場合があります。選択した連携先が使えない間は追加判定を停止します。",
     },
     {
       topic: "AI 入力と領収書", heading: "AI プラグインで仕訳案を作る",
@@ -117,6 +195,17 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
         "印のない項目も確認し、必要に応じて修正します。新規取引で領収書を添付して「保存」を押すと、帳簿管理の「次の領収書を読み取る」で次の1枚に進めます。",
       ],
       tip: "手入力の仕訳にも領収書をドロップまたは貼り付けできます。添付だけでは AI に送信されません。",
+    },
+    {
+      topic: "家計簿のレシート", heading: "食材と日用品を分けて記帳する",
+      image: jaMixedReceipt, alt: "サンプルのレシートと仕訳案。食費1,500円だけに #自炊 が付き、日用品費850円と合わせて現金2,350円。", wide: true,
+      steps: [
+        "家計簿で「AIで入力・領収書の読み取り」を開き、レシートから仕訳案を作ります。内訳が読み取れると、費目ごとに金額を分けた案が届きます。",
+        "例では野菜900円と鶏肉600円が食費、洗剤850円が日用品費です。食費の「この行のタグ」で #自炊・#外食・#カフェ を選び直したり、タグを外したりできます。",
+        "「AIが読み取った合計」が表示されたら原本と照合します。内訳または支払額がこの合計と違うと警告が出ます。金額と支払方法を確認してから保存します。",
+        "「家計の概要」で食費を開くと、#自炊 に食費の1,500円だけが入ります。買い物全体に #家族 などを付けたい場合は「取引全体のタグとリンク」を使います。",
+      ],
+      tip: "同じ帳簿に同一の画像・PDFが添付済みのときは、AIへの送信前と新規保存前に確認が出ます。別名のコピーも端末内で照合します。撮り直した画像は一致しない場合があります。",
     },
     {
       topic: "オントロジーの作成", heading: "購入申請のルールをノートにする",
@@ -157,7 +246,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       image: jaShare, alt: "家事按分の業務に必要な割合に50と入力し、未回答の質問と判定結果を表示した画面。", wide: true,
       steps: [
         "家賃や通信費の仕訳で「家事按分を確認」を押します。帳簿管理の「税務判定」からも対象を選べます。",
-        "50% なら 50、12.5% なら 12.5 と入力します。0～100 の範囲で小数第2位まで使えます。金額の按分や仕訳の変更は行いません。",
+        "「家事按分を確認」は税務ルールの判定用です。事業割合を引き継ぎます。判定画面では0～100の範囲で小数第2位まで指定でき、仕訳は変わりません。",
         "回答に応じて不要になった質問は展開できます。対象を切り替えても、画面を閉じるまでは対象別に回答を保持します。",
         "帳簿管理の「青色申告特別控除」で対象年を確認します。取得日や対象年の範囲から外れた結果は「対象期間外」にまとまります。",
       ],
@@ -179,7 +268,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       topic: "定期仕訳", heading: "毎月の家賃を候補から入力する",
       image: jaMonthly, alt: "帳簿管理で2026年7月を選び、7月5日のシェアオフィスの仕訳候補を表示した例。",
       steps: [
-        "6月5日のシェアオフィス代の仕訳を開き、「タグ・メモ・その他の設定」で「翌月から毎月の定期仕訳にする」にチェックを入れて保存します。",
+        "6月5日のシェアオフィス代の仕訳を開き、「メモ・その他の設定」で「翌月から毎月の定期仕訳にする」にチェックを入れて保存します。",
         "帳簿管理で「定期仕訳の候補」を開き、7月を選びます。7月5日の候補を押し、日付や金額を確認して保存します。",
         "記帳した月は候補から外れます。元の日付が31日で、対象月に31日がない場合は月末になります。",
       ],
@@ -286,13 +375,14 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
         "Choose a date format and the number of decimal places to display. Directory starts with accounting. Clear it to use the vault root.",
         "Fiscal Year Start Month defaults to January. Choose a different month if needed and click Save.",
       ],
-      tip: "New JPY ledgers come with accounts for Japanese sole proprietors. For existing ledgers, the operating_currency option in the file takes precedence.",
+      tip: "Choose a ledger type to set up the initial accounts. JPY defaults to Sole proprietor. For existing ledgers, the operating_currency option in the file takes precedence.",
     },
     {
       topic: "Ledger files", heading: "Create a file for each fiscal year",
       image: enCreate, alt: "Create ledger dialog with the vault path books/2026.bean.", wide: true,
       steps: [
         "Choose Accounting: Create ledger from the command palette.",
+        "Create separate Sole proprietor and Household ledgers. For a household entry, choose Expense, Income or Transfer and enter the amount once.",
         "Check the folder and file name, then click Create. In the example, books/2026.bean is the ledger for fiscal year 2026.",
         "To follow the example, use a practice ledger in JPY. Click New Transaction and set the date to the first day of the fiscal year. Debit Cash and credit Opening Capital for 50000 each, then click Save.",
         "To use an existing file, put it in the vault and choose Accounting: Open ledger. The plugin reads Beancount syntax in .beancount, .bean and .ledger files.",
@@ -305,12 +395,75 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "Click New Transaction. Choose June 12, enter Pine Stationery as the payee and Notebook and pens as the narration.",
         "Debit Supplies / Consumables for the expense and credit Cash for the money spent. Enter 1200 on each side.",
-        "Open Tags, memo & options to enter #office ^order-12, add a memo, set up a monthly draft, mark the entry incomplete or show all accounts.",
+        "Enter #office ^order-12 in Tags and links. Open Memo & options to add a memo, set up a monthly draft, mark the entry incomplete or show all accounts.",
         "Open Attachment. Choose from vault lets you move the file on save. The checkbox starts checked and remembers your last choice. Uncheck it to link the original in place. Upload copies a device file when you save. For example, June receipts for 2026.beancount go in 2026-receipts/06/.",
         "Use Fill difference on a blank amount to enter the remainder in that currency.",
         "Check that debits and credits match, then click Save. For a new transaction, Save & next keeps just the date and opens a blank entry.",
       ],
       tip: "Use + Add to split the transaction across accounts. For a single currency, you can leave one amount blank to calculate the remainder automatically.",
+    },
+    {
+      topic: "Household", heading: "Record groceries, salary and transfers",
+      image: enHousehold, alt: "A household expense of ¥1,500 for food paid in cash.",
+      steps: [
+        "In Create ledger, choose Household. An example path is accounting/household/2026.beancount.",
+        "Click New Transaction → Expense, enter 1500, and choose Food and Cash. For a restaurant meal, select #dining-out and click Save.",
+        "For a salary payment, choose Income and select the receiving account. When paying the card bill, record a Transfer from Bank to Credit card.",
+      ],
+      tip: "Switch ledger tabs to change the destination. Close the year separately in each ledger.",
+    },
+    {
+      topic: "Household overview", heading: "Review your balance and track dining out",
+      image: enHouseholdCharts, alt: "December income of ¥265,000, spending of ¥170,600, balance of ¥94,400 and a savings rate of 35.6%. Food is selected and dining out totals ¥14,400.", wide: true,
+      steps: [
+        "Open Household overview. It starts on the most recent month with entries through today. Use the arrows to move between months.",
+        "Choose Food under Spending by category. Expand #dining-out to see each date, payee and amount. The overview counts each payment under its first tag.",
+        "Use the Net worth menu to switch to cumulative food spending or #dining-out. Hover over the chart or focus it and use the arrow keys to check the amount for each day.",
+        "Choose This fiscal year or another range spanning several months to compare monthly income and spending. The tag chart also switches to monthly amounts.",
+      ],
+      tip: "The savings rate is income less spending, divided by income. Transfers and credit card repayments do not count as spending.",
+    },
+    {
+      topic: "Monthly and annual changes", heading: "Find out why food spending went up",
+      image: enHouseholdComparison, alt: "Spending fell by ¥5,300 from the previous month. The dotted line shows the previous month's cumulative spending on dining out.", wide: true,
+      steps: [
+        "In Household overview, select Prior month or Same month last year. During a month, use Match dates through today to compare both periods up to the same day.",
+        "Open Spending changes by category and tag and expand Food. Dining out rose from ¥9,600 to ¥14,400 in the example. Each entry counts under its first tag.",
+        "Choose #dining-out in the chart menu. The dashed line shows the comparison period. Choose This fiscal year to compare monthly trends with the prior fiscal year.",
+        "In Period comparison, choose a month and select Previous fiscal year (full years) to compare the fiscal year containing that month with the preceding year by account.",
+      ],
+      tip: "Keep annual ledgers together with names such as 2025.beancount and 2026.beancount. If the comparison file is unavailable, the overview omits the changes.",
+    },
+    {
+      topic: "By tag", heading: "See how much of your food budget went to dining out",
+      image: enTags, alt: "Food expenses of ¥5,900 split into ¥3,000 for groceries, ¥2,400 for dining out and ¥500 for coffee, with two restaurant payments expanded.", wide: true,
+      steps: [
+        "Use Food for both groceries and restaurant meals. Choose #groceries or #dining-out below Tags and links. You can also start typing, then use the arrow keys and Enter to pick a suggestion.",
+        "Open By tag, set the date range and choose Expense → Food. Each tag shows the amount, share and number of entries. Expand #dining-out to see dates and payees.",
+        "An entry with #dining-out #family appears under both tags. To make the rows add up to the total, put the spending category first and choose Group by the first tag only.",
+      ],
+      tip: "Tags and links apply to the whole transaction. On a split household receipt, use This row only to tag just the Food amount as #groceries.",
+    },
+    {
+      topic: "Shared expenses", heading: "Split a payment between business and household",
+      image: enSplit, alt: "A ¥10,001 phone bill split into ¥3,000 for business and ¥7,001 for the household.",
+      steps: [
+        "In a JPY sole proprietor ledger, open New Transaction → Split household expense. Enter the total and business percentage. The business share rounds down to whole yen.",
+        "Select the payment source and account. Business payments use Owner Draw for the household amount. Personal payments use Owner Contribution for the business amount.",
+        "Choose a JPY household ledger for the same year, check the category and both paths, then click Save to both. You can also save to the business ledger alone.",
+      ],
+      tip: "Edit or delete linked entries in the business journal. Later payments can reuse the previous percentage and basis for that expense account.",
+    },
+    {
+      topic: "Decisions API", heading: "Suggest a category and a food tag",
+      image: enDecisions, alt: "A sample Jev suggestion from OpenRouter for a ramen lunch, with Food and #dining-out ready to apply.",
+      steps: [
+        "Configure Gemini, OpenRouter or TypeSafe in LLM Hub, or Gemini in Gemini Helper. Open Settings → Accounting → Decisions API, choose an available model and plugin, then click Save. The API key stays in the selected plugin.",
+        "Start a new transaction and enter a payee or narration. Check the destination and click Send for a suggestion. Here you can apply Food #dining-out, verify the amount and payment account, then save.",
+        "In Import Bank CSV, send up to 20 unmatched rows at a time. The plugin skips duplicates, manual selections and matches from rules or history. Review the suggestions before importing.",
+        "Use a vision model to read a receipt. With classification enabled, the plugin also sends the merchant, item names or narration and category choices to the decision service. Uncheck the option before sending to skip this step for one receipt.",
+      ],
+      tip: "Classification is off by default. Manual and CSV suggestions work without a chat model. The service may charge for requests. If the selected account is unavailable, classification pauses.",
     },
     {
       topic: "AI & receipts", heading: "Draft an entry with an AI plugin",
@@ -333,6 +486,17 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
         "Check every field, correct any errors and click Save. After saving a new entry with an attachment, click Read next receipt in Bookkeeping to start another draft.",
       ],
       tip: "You can also drop or paste a receipt on a manual entry. Attaching a receipt alone never sends it to AI.",
+    },
+    {
+      topic: "Household receipts", heading: "Separate groceries from household essentials",
+      image: enMixedReceipt, alt: "Sample receipt and draft showing #groceries on ¥1,500 of Food, ¥850 of household essentials and ¥2,350 paid in cash.", wide: true,
+      steps: [
+        "Open AI entry & receipts in a household ledger and create a draft. When the receipt shows enough detail, the model can split the purchase by category.",
+        "In this example, vegetables and chicken cost ¥900 and ¥600. The detergent cost ¥850. Under Food, use This row only to choose #groceries, #dining-out or #cafe, or clear the suggestion.",
+        "Compare the receipt total read by AI with the original. A warning appears if either the items or the payment differs from the reported total. Check each amount and the payment method before saving.",
+        "Open Food in the household overview. Only ¥1,500 counts toward #groceries. Use Tags and links for the whole transaction to apply a tag like #family to the entire purchase.",
+      ],
+      tip: "If the same image or PDF is already attached in this ledger, you will see a prompt before sending and before saving another entry. The local check recognizes identical copies under different names. A new photo may go undetected.",
     },
     {
       topic: "Create an ontology", heading: "Turn a purchasing policy into rules",
@@ -395,7 +559,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       topic: "Monthly drafts", heading: "Record monthly rent from a draft",
       image: enMonthly, alt: "Bookkeeping showing one July 2026 draft for Shared office on July 5.",
       steps: [
-        "Open the June 5 rent entry for Shared office. Open Tags, memo & options, check Suggest monthly from next month and save.",
+        "Open the June 5 rent entry for Shared office. Open Memo & options, check Suggest monthly from next month and save.",
         "Expand Monthly drafts in Bookkeeping and choose July. Open the July 5 draft, check the date and amount, then save.",
         "Saved months drop out of the list. If the original date was the 31st, the draft uses the last day of shorter months.",
       ],

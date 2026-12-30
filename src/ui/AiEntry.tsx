@@ -2,14 +2,17 @@ import * as React from "preact/compat";
 import { createRoot } from "preact/compat/client";
 import { App, Modal, Platform, type TFile, arrayBufferToBase64 } from "obsidian";
 import { Draft, JournalContext, requestDraft } from "../ai/journal";
+import type { DecisionClient } from "../ai/decisions";
 import { AiProvider, Model, Receipt, providerName, usableModel } from "../ai/providers";
 import { t, tFormat } from "../i18n";
-import { formats, loadReceipt, receiptExtension } from "../receipts";
+import { duplicateReceiptMessage, formats, loadReceipt, receiptDuplicate, receiptExtension } from "../receipts";
+import { useStore } from "../store";
 import { notifyError } from "./notice";
 import { ReceiptPreview, receiptEvents } from "./ReceiptPreview";
 import { Icon } from "./Icon";
 
 interface Props {
+  decisions?: DecisionClient;
   nextReceipt?: boolean;
   providers: AiProvider[];
   context: JournalContext;
@@ -22,6 +25,7 @@ interface Props {
 
 export function AiEntry(props: Props & { app: App }) {
   const { app, providers, context, onDraft, source } = props;
+  const store = useStore();
   React.useEffect(() => {
     if (source) {
       props.consumeSource();
@@ -30,7 +34,7 @@ export function AiEntry(props: Props & { app: App }) {
   }, [source]);
   const modal = React.useRef<Modal | null>(null);
   React.useLayoutEffect(() => () => modal.current?.close(),
-    [providers, context.accounts, context.currency, context.start, context.end]);
+    [providers, context.accounts, context.currency, context.start, context.end, props.decisions]);
 
   function open() {
     if (modal.current) return;
@@ -44,7 +48,11 @@ export function AiEntry(props: Props & { app: App }) {
       root.unmount();
     };
     dialog.open();
-    root.render(<AiForm {...props} close={() => dialog.close()} onDraft={(draft, file, original) => {
+    root.render(<AiForm {...props} close={() => dialog.close()} checkDuplicate={async (attachment, signal) => {
+      const duplicate = await receiptDuplicate(app.vault, store.ledger.transactions, attachment, null, signal);
+      if (signal.aborted) return false;
+      return !duplicate || store.confirm(duplicateReceiptMessage(duplicate, "send"));
+    }} onDraft={(draft, file, original) => {
       dialog.close();
       onDraft(draft, file, original);
     }} />);
@@ -66,7 +74,9 @@ async function readReceipt(file: File): Promise<Receipt> {
 
 interface Choice { provider: AiProvider; model: Model; label: string }
 
-function AiForm({ app, providers, context, onDraft, close, source, lastModel, remember }: Props & { app: App; close: () => void }) {
+function AiForm({ app, providers, context, onDraft, close, source, lastModel, remember, checkDuplicate, decisions }: Props & {
+  app: App; close: () => void; checkDuplicate: (attachment: string | File, signal: AbortSignal) => Promise<boolean>;
+}) {
   const [original, setOriginal] = React.useState(source);
   const [models, setModels] = React.useState<Choice[]>();
   const [model, setModel] = React.useState("");
@@ -75,6 +85,7 @@ function AiForm({ app, providers, context, onDraft, close, source, lastModel, re
   const [file, setFile] = React.useState<File>();
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [classify, setClassify] = React.useState(!!decisions);
   const description = React.useRef<HTMLTextAreaElement>(null);
   const picker = React.useRef<HTMLInputElement>(null);
   const camera = React.useRef<HTMLInputElement>(null);
@@ -123,10 +134,14 @@ function AiForm({ app, providers, context, onDraft, close, source, lastModel, re
     setBusy(true);
     setError("");
     try {
+      const attachment = original?.path ?? file;
+      if (attachment && !await checkDuplicate(attachment, controller.signal)) return;
+      if (controller.signal.aborted) return;
       const selected = original ? await loadReceipt(app.vault, original) : file;
       const receipt = selected && await readReceipt(selected);
       if (controller.signal.aborted) return;
-      const draft = await requestDraft(choice.provider, choice.model.id, context, input, receipt, controller.signal);
+      const draft = await requestDraft(choice.provider, choice.model.id, context, input, receipt, controller.signal,
+        classify ? decisions : undefined);
       if (!controller.signal.aborted) {
         void remember(choice.provider.id + ":" + choice.model.id).catch(notifyError);
         onDraft(draft, file, original);
@@ -169,6 +184,10 @@ function AiForm({ app, providers, context, onDraft, close, source, lastModel, re
       </div>
       <small>{t(choice?.provider.id === "local-llm-hub" ? "ai.localFormats" : "ai.formats")} {file && t("receipt.save")}</small>
       <p>{tFormat("ai.privacy", choice ? providerName(choice.provider) : t("ai.selectedPlugin"))}</p>
+      {decisions && (file || original) && <label className="accounting-decision-toggle">
+        <input type="checkbox" checked={classify} disabled={busy} onChange={e => setClassify(e.currentTarget.checked)} />
+        <span>{tFormat("decision.receipt", decisions.label)}</span>
+      </label>}
       {error && <div role="alert">{error}</div>}
       <div className="accounting-ai-actions">
         <button onClick={close}>{t("cancel")}</button>

@@ -6,6 +6,7 @@ import { JP_TAX_PREFIX } from "obsidian-ontology-form";
 export { JP_TAX_PREFIX, outsideTaxPeriod, percentToBasisPoints } from "obsidian-ontology-form";
 
 export interface RuleEntry {
+  businessShareBp?: number;
   date?: string;
   yen?: number;
   subject?: TaxSubject;
@@ -62,6 +63,9 @@ export function initialRuleAnswers(schema: Schema, subject: string, entry?: Rule
   if (subject === "Asset") {
     if (entry.date && schema.properties.get("acquired_on")?.type === "date") answers.values.acquired_on = entry.date;
     if (entry.yen && schema.properties.get("acquisition_cost")?.type === "integer") answers.values.acquisition_cost = entry.yen;
+  } else if (subject === "SharedExpense" && entry.businessShareBp !== undefined &&
+      schema.properties.get("business_share_bp")?.type === "integer") {
+    answers.values.business_share_bp = entry.businessShareBp;
   } else if (subject === "BlueReturn" && (entry.date || entry.year) && schema.properties.get("tax_year")?.type === "integer") {
     answers.values.tax_year = entry.year ?? Number(entry.date?.slice(0, 4));
   }

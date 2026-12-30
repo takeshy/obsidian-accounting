@@ -4,6 +4,7 @@
  */
 
 import Big from "big.js";
+import { formatMarkers } from "./tags";
 import { LedgerData, Directive, Transaction, Posting } from "../types";
 
 /** Format a number with optional decimal places */
@@ -41,15 +42,7 @@ function formatTransaction(txn: Transaction, decimalPlaces: number, inlineCommen
     header += ` ${JSON.stringify(txn.narration)}`;
   }
 
-  // Tags and links
-  for (const tag of txn.tags) {
-    header += ` #${tag}`;
-  }
-  for (const link of txn.links) {
-    header += ` ^${link}`;
-  }
-
-  parts.push(inlineComment ? header + " " + inlineComment : header);
+  parts.push(header + formatMarkers(txn.tags, txn.links, inlineComment));
 
   const txnMetaByPostingIndex = new Map<number, string[]>();
   if (txn.metadata) {
@@ -96,6 +89,7 @@ function formatTransaction(txn: Transaction, decimalPlaces: number, inlineCommen
 /** Format a directive to beancount text */
 export function formatDirective(dir: Directive, decimalPlaces: number): string {
   const text = directiveText(dir, decimalPlaces);
+  if (dir.type === "note" || dir.type === "document") return text + formatMarkers(dir.tags, dir.links, dir.inlineComment);
   return dir.inlineComment && dir.type !== "transaction" ? text + " " + dir.inlineComment : text;
 }
 
@@ -117,18 +111,10 @@ function directiveText(dir: Directive, decimalPlaces: number): string {
       return `${dir.date} pad ${dir.account} ${dir.padAccount}`;
     case "commodity":
       return `${dir.date} commodity ${dir.currency}`;
-    case "note": {
-      let line = `${dir.date} note ${dir.account} ${JSON.stringify(dir.comment)}`;
-      if (dir.tags) for (const tag of dir.tags) line += ` #${tag}`;
-      if (dir.links) for (const link of dir.links) line += ` ^${link}`;
-      return line;
-    }
-    case "document": {
-      let line = `${dir.date} document ${dir.account} ${JSON.stringify(dir.path)}`;
-      if (dir.tags) for (const tag of dir.tags) line += ` #${tag}`;
-      if (dir.links) for (const link of dir.links) line += ` ^${link}`;
-      return line;
-    }
+    case "note":
+      return `${dir.date} note ${dir.account} ${JSON.stringify(dir.comment)}`;
+    case "document":
+      return `${dir.date} document ${dir.account} ${JSON.stringify(dir.path)}`;
     case "price":
       return `${dir.date} price ${dir.currency} ${dir.exactAmount ?? formatAmount(dir.amount, decimalPlaces)} ${dir.targetCurrency}`;
     case "transaction":

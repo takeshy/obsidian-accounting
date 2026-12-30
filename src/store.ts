@@ -1,5 +1,6 @@
 import type { TFile, Vault } from "obsidian";
 import * as React from "preact/compat";
+import type { SplitChange } from "./core/shared-expense";
 import { LedgerData, ReportType, AccountingSettings, JournalTemplate } from "./types";
 
 export interface StoreState {
@@ -23,7 +24,7 @@ export interface LedgerStore extends StoreState {
   path: string;
   vault: Vault;
   confirm(message: string): Promise<boolean>;
-  saveLedger: (ledger: LedgerData) => Promise<boolean>;
+  saveLedger: (ledger: LedgerData, split?: SplitChange) => Promise<boolean>;
 }
 export const LedgerContext = React.createContext<LedgerStore | null>(null);
 export function useStore(): LedgerStore {
@@ -34,9 +35,13 @@ export function useStore(): LedgerStore {
 
 export function useDisplayDate(): (date: string) => string {
   const { settings } = useStore();
-  return (date) => {
-    if (settings.dateFormat === "yyyy-MM-dd") return date;
+  return dateFormatter(settings.dateFormat);
+}
+
+export function dateFormatter(format: AccountingSettings["dateFormat"]) {
+  return (date: string) => {
+    if (format === "yyyy-MM-dd") return date;
     const [year, month, day] = date.split("-");
-    return settings.dateFormat === "dd/MM/yyyy" ? [day, month, year].join("/") : [month, day, year].join("/");
+    return format === "dd/MM/yyyy" ? [day, month, year].join("/") : [month, day, year].join("/");
   };
 }

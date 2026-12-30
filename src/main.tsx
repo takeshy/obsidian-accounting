@@ -8,17 +8,19 @@ import { receiptMime, saveReceipt } from "./receipts";
 import { BankRule, mergeRules } from "./core/suggestions";
 import { ReportBlock } from "./ui/ReportBlock";
 import { AiProviders } from "./ai/providers";
-import { createFiscalLedger, getFiscalYear, getFiscalYearFileName } from "./core/fiscal";
+import { createFiscalLedger, defaultTemplate, getFiscalYear, getFiscalYearFileName, getLedgerYear } from "./core/fiscal";
+import { isHousehold } from "./core/ledger";
+import { householdPath, sameYearHousehold, splitId, updateHousehold, type SplitChange } from "./core/shared-expense";
 import type { RuleEntry } from "./core/rule-entry";
 import { localDate } from "./format";
 import { format } from "./core/formatter";
-import { getDefaultTemplates } from "./core/templates";
+import { getDefaultTemplates, householdTemplates } from "./core/templates";
 import { GuideModal } from "./guide/GuideModal";
 import { JpTaxInstaller, type JpTaxInstallation } from "./jp-tax";
 import { setLanguage, t } from "./i18n";
 import { LedgerSession, type LedgerDocument } from "./session";
 import { LedgerContext, StoreState } from "./store";
-import { AccountingSettings, DEFAULT_SETTINGS, JournalTemplate, LedgerData, Transaction } from "./types";
+import { AccountingSettings, DEFAULT_SETTINGS, JournalTemplate, LedgerData, LedgerTemplate, Transaction } from "./types";
 import { LedgerPanel } from "./ui/LedgerPanel";
 import { Icon } from "./ui/Icon";
 import { MainView } from "./ui/MainView";
@@ -35,6 +37,7 @@ interface Preferences {
   accountingSettings: AccountingSettings;
   jpTax?: JpTaxInstallation;
   journalTemplates: JournalTemplate[];
+  householdTemplates: JournalTemplate[];
   lastModel?: string;
   moveAttachments: boolean;
   bankRules: BankRule[];
@@ -79,13 +82,17 @@ export default class AccountingPlugin extends Plugin {
   async onload() {
     setLanguage(getLanguage());
     const data = await this.loadData() as Partial<Preferences> | null;
+    // A previous standalone secret reference is not an authorization to use a hub account.
+    const decision = data?.accountingSettings?.decision;
     this.preferences = {
-      accountingSettings: { ...DEFAULT_SETTINGS, ...data?.accountingSettings },
+      accountingSettings: { ...DEFAULT_SETTINGS, ...data?.accountingSettings,
+        decision: decision?.modelId ? { provider: decision.provider, modelId: decision.modelId } : undefined },
       jpTax: data?.jpTax,
       lastModel: data?.lastModel,
       moveAttachments: data?.moveAttachments !== false,
       bankRules: data?.bankRules ?? [],
       journalTemplates: data?.journalTemplates ?? getDefaultTemplates(),
+      householdTemplates: data?.householdTemplates ?? householdTemplates(),
     };
     this.jpTax = new JpTaxInstaller(this.app, data?.jpTax, record => this.storage.set("jpTax", record));
     this.ai.connect(this);
@@ -217,6 +224,37 @@ export default class AccountingPlugin extends Plugin {
     return session;
   }
 
+  async saveBook(session: LedgerSession, doc: LedgerDocument, next: LedgerData, change?: SplitChange) {
+    const { decimalPlaces, fiscalYearStartMonth } = this.preferences.accountingSettings;
+    const previous = householdPath(change?.before);
+    const path = householdPath(change?.after) || previous;
+    if (!change || !path) return session.save(doc, next, decimalPlaces);
+    try {
+      const file = this.app.vault.getFileByPath(validatePath(path));
+      if (!file || file === session.file || !extensions.includes(file.extension.toLowerCase())) throw new Error(t("split.target"));
+      // A moved file can be selected again only if the original path is gone.
+      // updateHousehold still checks the stable ID and complete previous entry.
+      if (previous && change.after && (!householdPath(change.after) ||
+          (previous !== path && this.app.vault.getFileByPath(previous)))) throw new Error(t("split.target"));
+      const id = splitId(change.after ?? change.before);
+      if (doc.ledger.transactions.filter(txn => splitId(txn) === id).length !== (splitId(change.before) ? 1 : 0)) {
+        throw new Error(t("split.conflict"));
+      }
+      const household = this.attach(file);
+      try {
+        if (!household.snapshot().doc) await household.refresh();
+        const target = household.snapshot().doc;
+        const year = getLedgerYear(session.file.name, doc.ledger, fiscalYearStartMonth);
+        if (!target || file.path !== path || !sameYearHousehold(target.ledger, path, year, fiscalYearStartMonth)) {
+          throw new Error(t("split.target"));
+        }
+        return await session.save(doc, next, decimalPlaces, {
+          session: household, doc: target, next: updateHousehold(target.ledger, change),
+        });
+      } finally { this.detach(household); }
+    } catch (error) { notifyError(error); return false; }
+  }
+
   detach(session: LedgerSession) {
     session.reports--;
     if (!session.reports && session !== this.selected && this.sessions.get(session.file) === session) this.forget(session.file);
@@ -291,16 +329,33 @@ export default class AccountingPlugin extends Plugin {
   createDialog() {
     const settings = this.preferences.accountingSettings;
     const year = getFiscalYear(localDate(), settings.fiscalYearStartMonth);
-    let name = getFiscalYearFileName(year, settings.directory);
+    let template = defaultTemplate(settings.defaultCurrency);
+    const suggestedPath = () => getFiscalYearFileName(year, settings.directory, template);
+    let name = suggestedPath();
     const modal = new Modal(this.app);
     modal.setTitle(label("Create ledger", "帳簿を作成"));
-    new Setting(modal.contentEl).setName(label("Vault path", "Vault 内のパス"))
-      .addText(input => input.setValue(name).onChange(value => { name = value; }));
+    const type = new Setting(modal.contentEl).setName(t("book.type"));
+    const pathSetting = new Setting(modal.contentEl).setName(label("Vault path", "Vault 内のパス"));
+    pathSetting.addText(input => {
+      input.setValue(name).onChange(value => { name = value; });
+      type.addDropdown(dropdown => dropdown
+        .addOption("japan_sole_proprietor", t("book.business"))
+        .addOption("household", t("book.household"))
+        .addOption("default", t("book.default"))
+        .setValue(template).onChange(value => {
+          const auto = name === suggestedPath();
+          template = value as LedgerTemplate;
+          if (auto) {
+            name = suggestedPath();
+            input.setValue(name);
+          }
+        }));
+    });
     new Setting(modal.contentEl).addButton(button => button.setCta().setButtonText(label("Create", "作成")).onClick(async () => {
       try {
         const path = validatePath(name.trim());
         if (!extensions.includes(path.split(".").pop()?.toLowerCase() ?? "")) throw new Error(label("Use .beancount, .bean or .ledger.", "拡張子は .beancount、.bean、.ledger のいずれかを指定してください。"));
-        const ledger = createFiscalLedger(path, settings.fiscalYearStartMonth, settings.defaultCurrency);
+        const ledger = createFiscalLedger(path, settings.fiscalYearStartMonth, settings.defaultCurrency, template);
         const file = await this.create(path, format(ledger, settings.decimalPlaces));
         modal.close(); await this.open(file);
       } catch (error) { notifyError(error); }
@@ -440,6 +495,7 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
   const { file } = session;
   const prefs = React.useSyncExternalStore(plugin.subscribe, plugin.snapshot);
   const aiProviders = React.useSyncExternalStore(plugin.ai.subscribe, plugin.ai.snapshot);
+  const decisionModels = React.useSyncExternalStore(plugin.ai.subscribe, plugin.ai.decisionSnapshot);
   const [pane, setPane] = React.useState<"entry" | "reports">("reports");
   const parent = file.parent?.isRoot() ? "" : (file.parent?.path ?? "");
   const sibling = (name: string) => parent ? `${parent}/${name}` : name;
@@ -456,7 +512,8 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
     },
     confirm: (message: string) => confirmAction(plugin.app, message),
     activeReport: "dashboard" as const, filterAccount: "", filterQuery: "", filterDateFrom: "", filterDateTo: "", editingTxnId: null,
-    ...ui, ledger: doc.ledger, fileName: file.name, settings: { ...prefs.accountingSettings, defaultCurrency: doc.ledger.options.operating_currency || prefs.accountingSettings.defaultCurrency }, templates: prefs.journalTemplates,
+    ...ui, ledger: doc.ledger, fileName: file.name, settings: { ...prefs.accountingSettings, defaultCurrency: doc.ledger.options.operating_currency || prefs.accountingSettings.defaultCurrency },
+    templates: isHousehold(doc.ledger) ? prefs.householdTemplates : prefs.journalTemplates,
     setState: (partial: Partial<StoreState>) => {
       session.setUI(partial);
       if (mode === "combined") {
@@ -469,7 +526,7 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
         void plugin.open(file).catch(notifyError);
       }
     },
-    saveLedger: (next: LedgerData) => session.save(doc, next, plugin.snapshot().accountingSettings.decimalPlaces),
+    saveLedger: (next: LedgerData, change?: SplitChange) => plugin.saveBook(session, doc, next, change),
   };
   const api = {
     jpTax: plugin.jpTax, checkTax: plugin.checkTax,
@@ -478,7 +535,7 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
     moveAttachments: prefs.moveAttachments,
     bankRules: prefs.bankRules.filter(rule => rule.ledger === file.path),
     saveReceipt: (txn: Omit<Transaction, "id">, receipt: File) => saveReceipt(plugin.app.vault, file, txn, receipt),
-    app: plugin.app, aiProviders, storage: plugin.storage, openGuide: plugin.openGuide, openLedger: () => plugin.pick(),
+    app: plugin.app, aiProviders, decisionModels, storage: plugin.storage, openGuide: plugin.openGuide, openLedger: () => plugin.pick(),
     async createYear(year: number, ledger: LedgerData) {
       try { await plugin.open(await plugin.create(sibling(`${year}.beancount`), format(ledger, prefs.accountingSettings.decimalPlaces))); }
       catch (error) { notifyError(error); }
@@ -520,6 +577,7 @@ class AccountingTab extends PluginSettingTab {
     return [{
       name: t("plugin.name"),
       aliases: [
+        "Decisions API", "Gemini", "OpenRouter", "TypeSafe", "Jev",
         ...["defaultCurrency", "dateFormat", "decimalPlaces", "directory", "fiscalYearStart"].map(key => t("settings." + key)),
         ...(getLanguage().startsWith("ja") ? ["jp-tax-okf", "税務ルール", "オントロジー"] : []),
       ],

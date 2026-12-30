@@ -2,6 +2,7 @@ import * as React from "preact/compat";
 import { createRoot } from "preact/compat/client";
 import { MarkdownRenderChild, type Vault } from "obsidian";
 import { getLanguage, t } from "../i18n";
+import { isHousehold } from "../core/ledger";
 import { generateBalanceSheet, generateIncomeStatement, generateTrialBalance } from "../core/reports";
 import { monthRange } from "../core/workflows";
 import { localDate } from "../format";
@@ -57,13 +58,15 @@ function Embedded({ vault, source, snapshot, subscribe }: { vault: Vault; source
   const { start, end } = monthRange(month);
   const currency = ledger.options.operating_currency || settings.defaultCurrency;
   const decimals = settings.decimalPlaces;
+  const household = isHousehold(ledger);
+  const titles: Record<string, string> = { dashboard: "home.dashboard", "income-statement": "home.statement", "balance-sheet": "home.assets" };
   return <div className="accounting-main accounting-embed" lang={getLanguage()}>
-    <strong>{t(reports.get(report)!)} · {month}</strong>
+    <strong>{t(household && titles[report] ? titles[report] : reports.get(report)!)} · {month}</strong>
     <small>{path}</small>
     {!!ledger.errors.length && <p>{t("report.partial")}</p>}
-    {report === "income-statement" && <IncomeStatementView report={generateIncomeStatement(ledger, start, end, currency)} decimals={decimals} />}
+    {report === "income-statement" && <IncomeStatementView household={household} report={generateIncomeStatement(ledger, start, end, currency)} decimals={decimals} />}
     {report === "balance-sheet" && <BalanceSheetView report={generateBalanceSheet(ledger, end, currency)} decimals={decimals} />}
     {report === "trial-balance" && <TrialBalanceView report={generateTrialBalance(ledger, end, currency)} decimals={decimals} />}
-    {report === "dashboard" && <DashboardView ledger={ledger} dateFrom={start} dateTo={end} currency={currency} decimals={decimals} />}
+    {report === "dashboard" && <DashboardView ledger={ledger} dateFrom={start} dateTo={end} currency={currency} decimals={decimals} dateFormat={settings.dateFormat} />}
   </div>;
 }

@@ -1,6 +1,6 @@
 import type { TFile, Vault } from "obsidian";
 import { readLedger, writeLedger } from "./core/document";
-import { t } from "./i18n";
+import { t, tFormat } from "./i18n";
 import type { StoreState } from "./store";
 import type { LedgerData } from "./types";
 import { notifyError } from "./ui/notice";
@@ -71,21 +71,62 @@ export class LedgerSession {
     this.publish({ revision: this.state.revision + 1, ui: {} });
   }
 
-  async save(doc: LedgerDocument, next: LedgerData, decimals: number) {
-    try {
-      if (this.closed || this.state.doc !== doc || this.pending !== undefined) throw new Error(t("file.changed"));
-      const text = writeLedger(doc, next, decimals);
-      this.pending = text;
-      try {
-        await this.vault.process(this.file, current => {
-          if (this.closed || this.state.doc !== doc || current !== doc.text) throw new Error(t("file.changed"));
-          return text;
-        });
+  private prepare(doc: LedgerDocument, next: LedgerData, decimals: number) {
+    const path = this.file.path;
+    const changed = () => this.closed || this.file.path !== path || this.state.doc !== doc;
+    if (changed() || this.pending !== undefined) throw new Error(t("file.changed"));
+    const text = writeLedger(doc, next, decimals);
+    const saved = readLocalSave(text, doc.ledger, next);
+    return {
+      lock: () => { this.pending = text; },
+      release: () => { delete this.pending; },
+      write: () => this.vault.process(this.file, current => {
+        if (changed() || current !== doc.text) throw new Error(t("file.changed"));
+        return text;
+      }),
+      commit: () => {
         if (this.state.doc === doc) {
           this.readRequest++;
-          this.publish({ ...this.state, doc: readLocalSave(text, doc.ledger, next) });
+          this.publish({ ...this.state, doc: saved });
         }
-      } finally { delete this.pending; }
+      },
+      rollback: async () => {
+        try {
+          await this.vault.process(this.file, current => {
+            if (current !== text) throw new Error(t("file.changed"));
+            return doc.text;
+          });
+          this.readRequest++;
+        } catch {
+          throw new Error(tFormat("split.rollback", path));
+        }
+      },
+    };
+  }
+
+  async save(doc: LedgerDocument, next: LedgerData, decimals: number,
+    paired?: { session: LedgerSession; doc: LedgerDocument; next: LedgerData }) {
+    try {
+      if (paired?.session === this) throw new Error(t("split.target"));
+      // Validate and lock both versions before touching either file. Vault.process
+      // is atomic for a single file, so compensate only if our first write is still intact.
+      const primary = this.prepare(doc, next, decimals);
+      const other = paired?.session.prepare(paired.doc, paired.next, decimals);
+      primary.lock();
+      other?.lock();
+      try {
+        await other?.write();
+        try { await primary.write(); }
+        catch (error) {
+          await other?.rollback();
+          throw error;
+        }
+        other?.commit();
+        primary.commit();
+      } finally {
+        other?.release();
+        primary.release();
+      }
       return true;
     } catch (error) { notifyError(error); return false; }
   }

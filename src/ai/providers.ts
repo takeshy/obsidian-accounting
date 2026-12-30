@@ -9,12 +9,24 @@ const names = {
 export type ProviderId = keyof typeof names;
 const supported = Object.keys(names) as ProviderId[];
 export interface Model { id: string; name: string }
+export interface DecisionRequest {
+  modelId: string;
+  input: string;
+  questions: Record<string, { type: "choice"; instructions: string; criteria: Record<string, string> }>;
+  abortSignal: AbortSignal;
+}
+export interface DecisionModel extends Model {
+  provider: ProviderId;
+  requestDecisions(request: DecisionRequest): Promise<unknown>;
+}
 export interface Receipt { name: string; mimeType: string; type: "image" | "pdf"; data: string }
 export interface AiProvider {
   id: ProviderId;
   name?: string;
   protocolVersion: 1;
   listModels(): Promise<Model[]>;
+  listDecisionModels?(): Promise<Model[]>;
+  requestDecisions?(request: DecisionRequest): Promise<unknown>;
   streamText(request: {
     modelId: string;
     messages: { role: "user"; content: string; attachments?: Receipt[] }[];
@@ -44,8 +56,11 @@ interface HubEvents {
 export class AiProviders {
   private current = new Map<ProviderId, AiProvider>();
   private list: AiProvider[] = [];
+  private decisions: DecisionModel[] = [];
+  private refresh = new Map<ProviderId, symbol>();
   private listeners = new Set<() => void>();
   snapshot = () => this.list;
+  decisionSnapshot = () => this.decisions;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
@@ -56,15 +71,56 @@ export class AiProviders {
     for (const notify of this.listeners) notify();
   }
 
+  private setDecisions(id: ProviderId, models: DecisionModel[]) {
+    const previous = this.decisions.filter(m => m.provider === id);
+    if (previous.length === models.length && previous.every((m, i) => m.id === models[i].id && m.name === models[i].name)) return;
+    this.decisions = [...this.decisions.filter(m => m.provider !== id), ...models]
+      .sort((a, b) => supported.indexOf(a.provider) - supported.indexOf(b.provider));
+    for (const notify of this.listeners) notify();
+  }
+
+  private async loadDecisions(provider: AiProvider) {
+    const id = provider.id;
+    const revision = Symbol();
+    this.refresh.set(id, revision);
+    const models: DecisionModel[] = [];
+    try {
+      const seen = new Set<string>();
+      for (const model of await provider.listDecisionModels!()) {
+        if (typeof model?.id !== "string" || !model.id.trim() || typeof model.name !== "string" ||
+            !model.name.trim() || seen.has(model.id)) continue;
+        seen.add(model.id);
+        models.push({
+          provider: id, id: model.id, name: model.name + " (" + providerName(provider) + ")",
+          requestDecisions: request => {
+            if (this.current.get(id) !== provider || !this.decisions.some(m => m.provider === id && m.id === request.modelId)) {
+              return Promise.reject(new Error("Decision model unavailable"));
+            }
+            return provider.requestDecisions!(request);
+          },
+        });
+      }
+    } catch { models.length = 0; }
+    if (this.refresh.get(id) === revision) this.setDecisions(id, models);
+  }
+
   private add(provider: AiProvider) {
-    if (this.current.get(provider.id) === provider) return;
-    this.current.set(provider.id, provider);
-    this.changed();
+    if (this.current.get(provider.id) !== provider) {
+      this.current.set(provider.id, provider);
+      this.refresh.delete(provider.id);
+      this.setDecisions(provider.id, []);
+      this.changed();
+    }
+    if (typeof provider.listDecisionModels === "function" && typeof provider.requestDecisions === "function") {
+      void this.loadDecisions(provider);
+    }
   }
 
   private remove(provider?: AiProvider) {
     if (!provider || this.current.get(provider.id) !== provider) return;
     this.current.delete(provider.id);
+    this.refresh.delete(provider.id);
+    this.setDecisions(provider.id, []);
     this.changed();
   }
 

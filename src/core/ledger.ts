@@ -407,6 +407,19 @@ function japanSoleProprietorAccounts(openDate: string, cur: string): Account[] {
   ];
 }
 
+// A comment keeps the file compatible with Beancount, even if accounts are renamed.
+const householdMarker = "; accounting-book: household";
+
+export function isHousehold(ledger: LedgerData) {
+  return ledger.directives.some(d => d.type === "comment" && d.text.trim() === householdMarker);
+}
+
+export function bookHeader(currency: string, household: boolean): Directive[] {
+  const header: Directive[] = [{ type: "option", key: "operating_currency", value: currency }];
+  if (household) header.push({ type: "comment", text: householdMarker });
+  return header;
+}
+
 /** Create an empty ledger */
 export function createEmptyLedger(defaultCurrency: string, template: LedgerTemplate = "default", openDate = localDate().slice(0, 4) + "-01-01"): LedgerData {
   const defaultAccounts: Account[] = template === "japan_sole_proprietor"
@@ -424,8 +437,17 @@ export function createEmptyLedger(defaultCurrency: string, template: LedgerTempl
     { name: "Equity:Opening-Balances", type: "Equity", openDate, currencies: [defaultCurrency] },
   ];
 
+  if (template === "household") {
+    for (const name of [
+      "Assets:ElectronicMoney", "Income:OtherIncome", "Expenses:Communication", "Expenses:DailyGoods",
+      "Expenses:Medical", "Expenses:Education", "Expenses:Clothing", "Expenses:Leisure",
+      "Expenses:PersonalInsurance", "Equity:BusinessTransfer",
+    ]) {
+      defaultAccounts.push({ name, type: getAccountType(name)!, openDate, currencies: [defaultCurrency] });
+    }
+  }
   const directives: Directive[] = [
-    { type: "option", key: "operating_currency", value: defaultCurrency },
+    ...bookHeader(defaultCurrency, template === "household"),
     ...defaultAccounts.map(
       (a): Directive => ({
         type: "open",

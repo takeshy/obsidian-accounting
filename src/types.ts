@@ -10,7 +10,7 @@ export const TAX_CATEGORIES: TaxCategory[] = [
 ];
 
 /** Ledger template for account presets */
-export type LedgerTemplate = "default" | "japan_sole_proprietor";
+export type LedgerTemplate = "default" | "japan_sole_proprietor" | "household";
 
 /** All valid account type prefixes */
 export const ACCOUNT_TYPES: AccountType[] = [
@@ -195,10 +195,16 @@ export interface AccountBalance {
 }
 
 /** Report types */
-export type ReportType = "comparison" | "dashboard" | "journal" | "balance_sheet" | "income_statement" | "trial_balance" | "consumption_tax" | "general_ledger" | "subsidiary_ledger";
+export type ReportType = "comparison" | "dashboard" | "journal" | "tags" | "balance_sheet" | "income_statement" | "trial_balance" | "consumption_tax" | "general_ledger" | "subsidiary_ledger";
 
 /** Plugin settings */
+export interface DecisionSettings {
+  provider: import("./ai/providers").ProviderId;
+  modelId: string;
+}
+
 export interface AccountingSettings {
+  decision?: DecisionSettings;
   /** Optional defaults for the Japanese tax rule form in this vault. */
   taxProfile?: { blueReturn?: boolean; employees?: number };
   /** Default currency */

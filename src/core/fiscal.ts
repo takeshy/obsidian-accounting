@@ -2,12 +2,14 @@
  * Fiscal year calculation and year-end carry-forward.
  */
 
-import { LedgerData, Account, Directive, Posting } from "../types";
+import { LedgerData, Account, Directive, Posting, LedgerTemplate } from "../types";
 import Big from "big.js";
 import { amountFields } from "./amount";
 import { uid, localDate } from "../format";
 import {
   createEmptyLedger,
+  bookHeader,
+  isHousehold,
   exactBalances,
   getAccountType,
   refreshErrors,
@@ -27,10 +29,14 @@ function yearFromPath(path: string) {
   return year ? Number(year[1]) : undefined;
 }
 
-export function createFiscalLedger(path: string, startMonth: number, currency: string) {
+export function defaultTemplate(currency: string): LedgerTemplate {
+  return currency === "JPY" ? "japan_sole_proprietor" : "default";
+}
+
+export function createFiscalLedger(path: string, startMonth: number, currency: string, template = defaultTemplate(currency)) {
   const year = yearFromPath(path) ?? getFiscalYear(localDate(), startMonth);
   const { start } = getFiscalYearRange(year, startMonth);
-  return createEmptyLedger(currency, currency === "JPY" ? "japan_sole_proprietor" : "default", start);
+  return createEmptyLedger(currency, template, start);
 }
 
 export function getLedgerYear(name: string, ledger: LedgerData, startMonth: number) {
@@ -60,7 +66,8 @@ export function getFiscalYearRange(
 }
 
 /** Get the file name for a fiscal year */
-export function getFiscalYearFileName(year: number, directory: string): string {
+export function getFiscalYearFileName(year: number, directory: string, template?: LedgerTemplate): string {
+  if (template === "household") directory = directory ? directory + "/household" : "household";
   return directory ? `${directory}/${year}.beancount` : `${year}.beancount`;
 }
 
@@ -123,7 +130,7 @@ export function carryForward(
     openings.set(unit, postings);
   }
   const directives: Directive[] = [
-    { type: "option", key: "operating_currency", value: currency },
+    ...bookHeader(currency, isHousehold(oldLedger)),
     ...accounts.map((a): Directive => ({ type: "open", date: a.openDate, account: a.name, currencies: a.currencies })),
   ];
   for (const a of accounts) {

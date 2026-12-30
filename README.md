@@ -11,6 +11,7 @@ Keep double-entry books in your Obsidian vault as **plain-text Beancount files**
 
 ## Features
 
+- **[Household ledgers and shared expenses](#household-ledgers-and-shared-expenses).** Keep business and personal records in separate files. Enter a shared payment once and save both shares.
 - **Record and reconcile transactions.** Split a payment across accounts, reuse templates or add tags and links such as `#office ^order-12`. Search and edit entries in the journal. Use balance checks to compare your books with cash on hand or a bank statement.
 - **Explore reports.** View the balance sheet, income statement, trial balance, general ledger, subsidiary ledger and Japanese consumption tax summary. Hover over the dashboard chart or focus it and use the arrow keys to inspect monthly amounts.
 - **Import bank statements.** Choose the counterpart account for each CSV row before importing. Possible duplicates start unchecked. **Export freee CSV** writes postings in the ledger's default currency for the fiscal year to a CSV beside the ledger.
@@ -48,7 +49,7 @@ Selecting a ledger tab changes the file shown at the top of the sidebar. Opening
 
 Start a practice ledger with ¥50,000 in cash, then spend ¥1,200 on stationery.
 
-1. In **Settings → Accounting**, check the defaults of `JPY`, the `accounting` directory and a January start, then click **Save**. New JPY ledgers include accounts for Japanese sole proprietors.
+1. In **Settings → Accounting**, check the defaults of `JPY`, the `accounting` directory and a January start, then click **Save**. The initial selection for JPY is **Sole proprietor**.
 2. Open the command palette, choose **Accounting: Create ledger**, enter `practice/2026.beancount` and click **Create**.
 3. Click **New Transaction** for each row below. Enter the amount as a positive number on both sides and click **Save** after each transaction.
 
@@ -69,10 +70,58 @@ The second entry appears in your file as follows.
 
 ### Enter several transactions
 
-Start with the date, payee and narration, then fill in debits and credits. Open **Tags, memo & options** for tags, links, a memo, monthly drafts, incomplete status and the full account list.
+Start with the date, payee and narration, then fill in debits and credits. Enter markers such as `#office ^order-12` in **Tags and links**. Open **Memo & options** for a memo, monthly drafts, incomplete status and the full account list.
 
 - **Save** returns to Bookkeeping.
 - **Save & next** is available for new transactions. After a successful save it keeps the date and clears the other fields, including the attachment. A failed save or a canceled duplicate confirmation leaves the transaction open for correction.
+
+## Household ledgers and shared expenses
+
+Choose **Create ledger → Ledger type → Household**. You can use it on its own or alongside an existing sole proprietor ledger. The suggested paths are `accounting/household/2026.beancount` for household records and `accounting/2026.beancount` for business records. Switch tabs to change the destination. The two types use separate transaction templates. Reports and year-end close work per file.
+
+In **New Transaction**, select **Expense**, **Income** or **Transfer** and enter the amount once. Choose **Transfer** from Bank to Credit card when paying the card bill. Use **Enter debits and credits** for opening balances or multiple categories.
+
+### Household overview
+
+The **[Household overview](src/guide/en/household-charts.png)** shows income, spending, balance and savings rate in the open ledger's operating currency. It starts on the most recent month with entries through today in the ledger year. Use the arrows to move between months.
+
+- Choose Food under **Spending by category** and expand a tag to see individual payments. The overview counts each payment under its first tag. If refunds make a category negative, the amounts appear without a pie chart.
+- Use the **Net worth** menu to track a category or a tag such as `#dining-out`. A single month shows cumulative spending by day. Longer periods show spending per month. Net worth includes earlier balances and subtracts debts from assets.
+- **Balance** is income less spending. **Savings rate** divides that balance by income and shows “—” when income is zero or negative. Transfers and credit card repayments do not count as expenses.
+
+**Income & spending** and **By tag** start on the same month. Find the trial balance and other accounting reports under **Other reports**. Embedding a household `dashboard` in a note shows the overview for the requested month.
+
+### Compare months and fiscal years
+
+In **[Household overview](src/guide/en/household-comparison.png)**, choose **Prior month** or **Same month last year**. Choose **This fiscal year** to compare with the prior fiscal year. Other multi-month ranges use the same period last year. **Match dates through today** limits both periods to the corresponding date, using month-end for shorter months.
+
+- Cards show amounts, changes and the difference in savings rate in percentage points. A zero baseline has no percentage change. Dashed lines show prior amounts.
+- Expand **Spending changes by category and tag** to see the biggest changes first. Expand Food to compare `#groceries` and `#dining-out`. Each payment counts under its first tag.
+- Use **Period comparison → Previous fiscal year (full years)** to compare accounts for the fiscal year containing the selected month with the preceding fiscal year.
+
+For annual files, keep ledgers such as `2025.beancount` and `2026.beancount` in one folder and select a range within one fiscal year. When the open ledger has no entries for the requested period, the plugin checks the corresponding year's file with the same extension. It omits changes if the comparison period has no data or the ledger type or currency differs.
+
+### Compare groceries and dining out
+
+1. In **New Transaction → Expense**, choose **Food**. Select `#dining-out` or `#groceries` below **Tags and links** and save. You can enter your own tags and pick suggestions from the current ledger.
+2. Open **[By tag](src/guide/en/tags.png) → Expense → Food** and choose a date range. Each row shows the amount, share and number of entries. Expand it for details. Entries without tags appear under **Untagged**.
+3. An entry with `#dining-out #family` appears under both tags. The total counts it once. To make the rows add up to the total, put the spending category first and select **Group by the first tag only**.
+
+**Tags and links** apply to the whole transaction. Selecting an account counts only postings to that account and its subaccounts. This also works for income and business ledgers. A shared expense keeps tags and links on the business entry.
+
+For a split household purchase, use **This row only** under Food to tag just the groceries. The household overview, spending changes and first-tag grouping use the row tag first, falling back to the first transaction tag. Split purchases store row tags as Beancount posting metadata such as `accounting-tag: "groceries"`. A new purchase with just one Food expense uses a regular transaction tag.
+
+The plugin saves Japanese transaction tags as Beancount tokens with a comment for the original labels. For example, `#外食` becomes `#ac-u-5916-98df ; accounting-tags: #外食`. Keep both parts when editing the file directly. ASCII tags such as `#office` stay unchanged.
+
+### Split a shared payment
+
+1. In a JPY sole proprietor ledger, choose **New Transaction → Split household expense**. You can also start from a simple expense with a single payment account.
+2. Choose the business expense and enter the total, business use percentage and optional basis. For example, 30% of ¥10,001 gives ¥3,000 in business expenses and ¥7,001 in household expenses. The business amount rounds down to whole yen. Use 0.01–99.99% with at least ¥1 on each side. Use a regular entry for a single-purpose payment.
+3. Select which side paid and the actual bank account, cash or card. Choose a JPY household ledger for the same fiscal year, check its category and both paths, then click **Save to both**. Choose **Business ledger only** to skip the household entry.
+
+When the business pays, the business ledger records the household share as Owner Draw. When the household pays, the business ledger credits Owner Contribution for the business share. The household ledger uses Transfers to/from business for the amount paid on behalf of the other side. Only the paying account records the full withdrawal.
+
+Reuse the last percentage and basis for the same expense account or schedule a monthly draft. Use the business journal to edit, confirm or delete linked entries. The household file receives the date, payee, narration, status and household postings. Attachments, notes, tax category and basis remain in the business file. If you move the household file, select its new path while editing the business entry. Saving stops if the linked entry is missing or has been manually changed.
 
 ## Transaction attachments
 
@@ -82,6 +131,24 @@ Open **Attachment** when creating or editing a transaction. You can also drop a 
 - **Upload** selects a file on your device (JPEG, PNG, WebP or PDF up to 10 MB). Saving the transaction copies the file into a folder for that ledger and transaction month. For example, June receipts for `books/2026.beancount` go in `books/2026-receipts/06/`. A number is added if the name is taken.
 
 Moves use the same folder as uploads. Canceling before saving leaves files untouched. Editing a transaction keeps its existing attachment in place. If other ledgers also reference the file, leave the move option off.
+
+## Suggest accounts and tags with the Decisions API
+
+Enable a compatible version of LLM Hub or Gemini Helper in the same vault. Open **Settings → Accounting → Decisions API**, select a configured decision model and plugin, then click **Save**. Classification is off by default. You can use this integration without installing Discussion Hub.
+
+| Service | Model | Configure in |
+| --- | --- | --- |
+| [Gemini Decision 2](https://aistudio.google.com/docs/decisions-api) | `gemini-decision-2` | Gemini Helper or a Gemini account in LLM Hub |
+| [Jev · OpenRouter](https://openrouter.ai/docs/guides/features/decisions) | `~typesafe/jev-latest` | OpenRouter account in LLM Hub |
+| [Jev · TypeSafe](https://docs.typesafe.ai/api/system-one) | `jev-latest` | Jev API key in LLM Hub |
+
+Accounting stores only the plugin and model IDs. The selected plugin manages credentials. If that model or account becomes unavailable, classification pauses. If you selected a secret in the earlier preview, select a model again to enable the integration.
+
+- **[Manual entry](src/guide/en/decisions.png)** — Enter a payee or narration on a new transaction and click **Send for a suggestion**. For example, you can apply Food and `#dining-out` for a ramen lunch and edit the result.
+- **Import Bank CSV** — In the preview, send up to 20 selected rows at a time. The plugin skips duplicates, manual selections and matches from rules or history. Check categories and food tags before importing.
+- **Receipts** — The selected reading model extracts the details from the image or PDF. The decision service then classifies expenses and suggests household food tags. Both services may charge for requests. Uncheck the option before sending to skip classification. If a row cannot be classified, the original draft remains available.
+
+Manual and CSV suggestions work without a chat model. Choices are limited to expense or income accounts open on the transaction date and compatible with the currency. If the service reports confidence or a winning probability below 0.6, the plugin skips that suggestion. Classification leaves amounts, dates and payment accounts unchanged.
 
 ## AI entry and receipts
 
@@ -112,6 +179,18 @@ On wide screens the image appears beside the form. On narrow screens it appears 
 <img src="src/guide/en/review.png" width="720" alt="A receipt beside an editable entry with an AI estimate badge on the debit account">
 
 **AI estimate** flags fields the model reports as inferred. If it supplies no such information, the app highlights both account choices. The app also marks a default date if the response omits the date. Review every field, including unmarked ones. After saving a new transaction with an attachment using **Save**, click **Read next receipt** in Bookkeeping to start the next draft.
+
+### Separate groceries from household essentials
+
+When you attach a receipt in a household ledger, the model can suggest a split by category and a Food tag such as `#groceries`, `#dining-out` or `#cafe`. The prompt asks the model to avoid guessing unclear subtotals. Results depend on the image and model. Review the amounts, edit the accounts and change or clear suggestions before saving.
+
+In the example below, vegetables cost ¥900, chicken ¥600 and detergent ¥850. Choosing `#groceries` under **This row only** counts just the ¥1,500 spent on food. If the AI also reports a receipt total, the form warns when the item amounts or payment differ from that total. Check the total against the original as well.
+
+<img src="src/guide/en/receipt-mixed.png" width="720" alt="Sample ¥2,350 receipt split into ¥1,500 of food tagged groceries and ¥850 of household essentials">
+
+### Check for duplicate receipts
+
+If an image or PDF matches the path or exact contents of an attachment in the same ledger, the plugin asks before sending it to AI and before saving another entry. The check runs locally and recognizes renamed copies. It also runs when saving a manual entry with an attachment. Recompressed images or new photos may differ. When the date, payee and amount match, the usual duplicate transaction check can still flag them on save.
 
 ### Where attached receipts go
 
@@ -192,7 +271,7 @@ Use **Copy test JSON** to turn the answers and current verdicts into a test. In 
 ## Daily entries and monthly review
 
 - **Duplicate and balance** an entry from Recent Transactions or Journal. The new draft omits the attachment. Use **Fill difference** in an empty amount field to fill the remainder for that currency. Before saving, a warning identifies similar transactions with the same date, total and payee. If both payees are blank, the narration must match.
-- **[Monthly drafts](src/guide/en/monthly.png)** start when you open **Tags, memo & options**, check **Suggest monthly from next month** and save the source entry. Choose a month in Bookkeeping, open a draft, review it and save. Shorter months use the last available day. Recorded months drop out of the suggestions. Uncheck the monthly option on the original entry and save to stop. You can still correct the dates of past entries. The schedule lives in ledger metadata and does not carry over to another file at year-end.
+- **[Monthly drafts](src/guide/en/monthly.png)** start when you open **Memo & options**, check **Suggest monthly from next month** and save the source entry. Choose a month in Bookkeeping, open a draft, review it and save. Shorter months use the last available day. Recorded months drop out of the suggestions. Uncheck the monthly option on the original entry and save to stop. You can still correct the dates of past entries. The schedule lives in ledger metadata and does not carry over to another file at year-end.
 - **[Journal](src/guide/en/journal.png)** accepts searches like `#office` and `^order-12`. Click a tag or link to search for it. **Incomplete** counts matching entries and filters the list. Use **Mark complete** on an entry. Reports include incomplete transactions.
 - **Import Bank CSV** suggests a counterpart when the description matches a payee or narration with one clear choice in completed entries. Blank descriptions skip suggestions and rule registration. Card refunds are matched separately from purchases. Check **Remember for this description** and import the row to prioritize that account next time. Rules match the ledger path, bank account, currency, direction and description. Save the same rule again to update it. The plugin configuration stores remembered descriptions and accounts and the last AI model.
 - **Reports** have shortcuts for this month, the previous month and the current and previous fiscal years. Click account amounts in Balance Sheet, Income Statement or Trial Balance to open General Ledger. **[Monthly comparison](src/guide/en/comparison.png)** shows income, expenses and net income against the previous month or the same month last year. A zero baseline displays “—” for the percentage. For year-named ledgers missing a month's entries, it looks for that fiscal year's file in the same folder with the same extension.
@@ -215,12 +294,13 @@ Use a vault-relative path for `ledger`. Supported reports are `income-statement`
 
 Run **Accounting: Open user guide** from the command palette, even before creating a ledger. You can also click **Guide** at the top of the bookkeeping pane or in **Settings → Accounting**.
 
-The [illustrated guide](docs/guide-en.png) covers 20 topics, including receipt review, creating an ontology and checking business use with jp-tax-okf. Click any screenshot to enlarge it. The guide works offline and follows Obsidian's language setting (English or Japanese).
+The [illustrated guide](docs/guide-en.png) covers 27 topics, including [household entries](src/guide/en/household.png), the [household overview](src/guide/en/household-charts.png), [shared expenses](src/guide/en/split.png), [household receipts](src/guide/en/receipt-mixed.png), receipt review, creating an ontology and checking business use with jp-tax-okf. Click any screenshot to enlarge it. The guide works offline and follows Obsidian's language setting (English or Japanese).
 
 ## Data storage and privacy
 
 - New ledgers default to `accounting/<year>.beancount`. You can change the path when creating a file. Settings and journal templates are stored in the vault's plugin configuration. When Obsidian restores the desktop sidebar, it uses the ledger path saved in the workspace. Unsaved forms are not restored.
-- CSV imports are processed on your device. Only the file you select is read, even if it is outside your vault.
+- The plugin parses the selected CSV and matches rules and history on your device.
+- **Decisions API** sends candidate categories to the chosen service along with the manual payee and narration, eligible CSV descriptions and payment direction, or receipt merchant and item names or narration. It does not send files, transaction history, date or amount fields to the classifier. Text in descriptions is sent as entered. This additional service is external even when reading receipts locally. Leave it off to keep processing on your device.
 - The Japanese tax rule buttons contact GitHub for release details and a ZIP only when clicked. No notes or ledger data are sent. The plugin stores the installed version and file hashes in its settings to detect local edits.
 - **Send and draft** passes your text, selected receipt, account names, dates and currency to the selected plugin (Local LLM Hub, LLM Hub or Gemini Helper). The plugin's configuration determines which server receives the request. Accounting does not include your transaction history or other vault files. The provider may charge for usage.
 

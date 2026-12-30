@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { readLedger, writeLedger } from "./document";
 import { addTransaction, removeTransaction, updateTransaction } from "./ledger";
 import { getTxnMeta } from "./metadata";
-import { canSaveOccurrence, formPostings, matchesMarker, monthRange, monthlyDrafts, possibleDuplicate, remainingAmount, scheduleKey, withSchedule } from "./workflows";
+import { canSaveOccurrence, formPostings, householdKind, matchesMarker, monthRange, monthlyDrafts, possibleDuplicate, remainingAmount, scheduleKey, withSchedule } from "./workflows";
 import { mergeRules, rememberedRules, suggestAccounts } from "./suggestions";
 import { BANK_PRESETS, findBankDuplicates, importRows, parseCSV, type ParsedRow } from "./csv-import";
 
@@ -14,6 +14,22 @@ const source = `2024-01-01 open Assets:Bank JPY
   Expenses:Books  100 JPY
   Assets:Bank
 `;
+
+it("opens only basic household payments, income and transfers in the simple editor", () => {
+  const txn = readLedger(source).ledger.transactions[0];
+  expect(householdKind(txn, "JPY")).toBeNull();
+  const leg = (account: string, amount: number) => ({ account, currency: "JPY", amount });
+  const cash = leg("Assets:Cash", -100), food = leg("Expenses:Food", 100);
+  const bank = leg("Assets:Bank", 100), salary = leg("Income:Salary", -100);
+  const kind = (...postings: typeof cash[]) => householdKind({ ...txn, postings }, "JPY");
+  expect(kind(food, cash)).toBe("expense");
+  expect(kind(salary, bank)).toBe("income");
+  expect(kind(cash, bank)).toBe("transfer");
+  expect(kind(food, salary)).toBeNull();
+  expect(kind(cash, food, bank, salary)).toBeNull();
+  expect(householdKind({ ...txn, postings: [food, cash] }, "USD")).toBeNull();
+  expect(householdKind({ ...txn, postings: [{ ...food, comment: "; text" }, cash] }, "JPY")).toBeNull();
+});
 
 it("calculates inclusive calendar months across leap days and fiscal boundaries", () => {
   expect(monthRange("2024-03", -1)).toEqual({ start: "2024-02-01", end: "2024-02-29" });

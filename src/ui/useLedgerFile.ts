@@ -1,13 +1,29 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Vault, TAbstractFile } from "obsidian";
 import { readLedger } from "../core/document";
-import { tFormat } from "../i18n";
+import { isHousehold } from "../core/ledger";
+import { periodSource, type Period } from "../core/period-comparison";
+import { useStore } from "../store";
+import { t, tFormat } from "../i18n";
 import type { LedgerData } from "../types";
 
 interface Result {
   path: string;
   ledger?: LedgerData;
   error?: string;
+}
+
+/** Pick an adjacent year without switching the active ledger or its entry target. */
+export function usePeriodLedger(period?: Period): Result {
+  const { ledger, vault, path, settings } = useStore();
+  const source = period ? periodSource(path, ledger, period, settings.fiscalYearStartMonth) : path;
+  const result = useLedgerFile(vault, source === path ? "" : source);
+  if (source === path) return { path, ledger };
+  if (!result?.ledger) return { path: source, error: result?.error };
+  if (isHousehold(ledger) !== isHousehold(result.ledger)) return { path: source, error: t("compare.bookMismatch") };
+  const unit = result.ledger.options.operating_currency;
+  if (unit && unit !== settings.defaultCurrency) return { path: source, error: t("report.currencyMismatch") };
+  return result;
 }
 
 // Read-only reports also work for ledgers that have no open workspace leaf.

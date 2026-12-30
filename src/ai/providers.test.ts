@@ -69,6 +69,42 @@ it("accepts native Local LLM Hub IDs only on desktop", () => {
   for (const id of ["", "  ", "cli:codex"]) expect(usableModel(local, { id, name: id }, false)).toBe(false);
 });
 
+it("separates chat and decision discovery and discards outdated settings and unloaded hosts", async () => {
+  const list = vi.fn<NonNullable<AiProvider["listDecisionModels"]>>();
+  const request = vi.fn<NonNullable<AiProvider["requestDecisions"]>>().mockResolvedValue({ answers: {} });
+  const hub: AiProvider = {
+    id: "llm-hub", protocolVersion: 1, listModels: vi.fn(), streamText: vi.fn(),
+    listDecisionModels: list, requestDecisions: request,
+  };
+  let late!: (value: { id: string; name: string }[]) => void;
+  list.mockImplementationOnce(() => new Promise(resolve => { late = resolve; }));
+  const { connection, register, remove } = setup([hub]);
+  const model = { id: "jev:typesafe", name: "Jev · TypeSafe" };
+  list.mockResolvedValue([model, model]);
+  register(hub);
+  await Promise.resolve();
+  late([{ id: "old", name: "Retired" }]);
+  await Promise.resolve();
+  expect(connection.decisionSnapshot()).toHaveLength(1);
+  const [selected] = connection.decisionSnapshot();
+  expect(selected.name).toBe("Jev · TypeSafe (LLM Hub)");
+  const data = { modelId: model.id, input: "x", questions: {}, abortSignal: new AbortController().signal };
+  await selected.requestDecisions(data);
+  expect(request).toHaveBeenCalledWith(data);
+  expect(hub.streamText).not.toHaveBeenCalled();
+  list.mockRejectedValueOnce(new Error("unavailable"));
+  register(hub);
+  await Promise.resolve();
+  expect(connection.decisionSnapshot()).toEqual([]);
+  expect(connection.snapshot()).toEqual([hub]);
+  register(hub);
+  remove({ integration: hub });
+  await Promise.resolve();
+  expect(connection.decisionSnapshot()).toEqual([]);
+  await expect(selected.requestDecisions(data)).rejects.toThrow();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
 it("offers chat models only, and LLM Hub local models only on desktop", () => {
   const hub = { id: "llm-hub" } as AiProvider;
   const gemini = { id: "gemini-helper" } as AiProvider;

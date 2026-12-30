@@ -1,7 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { App, PluginManifest, TFile } from "obsidian";
 import { LedgerSession } from "./session";
-import { removeTransaction, updateTransaction } from "./core/ledger";
+import { addTransaction, removeTransaction, updateTransaction } from "./core/ledger";
+import { allocateExpense, mirrorId, readSplit, splitId } from "./core/shared-expense";
+import { createFiscalLedger } from "./core/fiscal";
+import { format } from "./core/formatter";
+import { parse } from "./core/parser";
 import AccountingPlugin from "./main";
 
 const host = vi.hoisted(() => ({
@@ -88,6 +92,102 @@ it("binds Vault writes to the loaded file and rejects stale reads and external e
   host.vault.create.mockRejectedValueOnce(new Error("File already exists"));
   await expect(plugin.create("B.bean", "")).rejects.toThrow("File already exists");
   expect(files.get(b)).toBe("; external edit");
+});
+
+async function pairedBooks() {
+  const plugin = new AccountingPlugin({} as App, {} as PluginManifest);
+  await plugin.onload();
+  const file = (path: string) => ({ path, name: "2026.bean", extension: "bean" } as TFile);
+  const business = file("books/2026.bean"), home = file("home/2026.bean");
+  const files = new Map([
+    [business, format(createFiscalLedger(business.path, 1, "JPY"))],
+    [home, format(createFiscalLedger(home.path, 1, "JPY", "household")) + "; keep this comment\n"],
+  ]);
+  host.vault.getFileByPath.mockImplementation(path => path === home.path ? home : null);
+  host.vault.read.mockImplementation(async file => files.get(file));
+  host.vault.process.mockImplementation(async (file: TFile, change: (old: string) => string) =>
+    files.set(file, change(files.get(file)!)));
+  const session = plugin.attach(business);
+  await session.refresh();
+  const initial = session.snapshot().doc!;
+  const after = allocateExpense({ date: "2026-01-01", narration: "Electricity", flag: "!", tags: [], links: [], postings: [] },
+    { expense: "Expenses:Utilities", total: "10001", percent: "40", basis: "", personal: false, payment: "Assets:Cash",
+      household: home.path, category: "Expenses:Utilities" });
+  const save = () => plugin.saveBook(session, initial, addTransaction(initial.ledger, after), { after });
+  return { plugin, business, home, files, session, save, after };
+}
+
+it("writes, confirms and deletes a split with an open household tab and preserves its UI", async () => {
+  const { plugin, session, home, save, after, files } = await pairedBooks();
+  const other = plugin.attach(home);
+  await other.refresh();
+  other.setUI({ filterQuery: "taxi" });
+  const initial = files.get(home);
+  expect(await save()).toBe(true);
+  expect(mirrorId(other.snapshot().doc!.ledger.transactions[0])).toBe(splitId(after));
+  expect(other.snapshot().ui.filterQuery).toBe("taxi");
+  const doc = session.snapshot().doc!;
+  const [before] = doc.ledger.transactions;
+  expect(await plugin.saveBook(session, doc, updateTransaction(doc.ledger, before.id, { flag: "*" }),
+    { before, after: { ...before, flag: "*" } })).toBe(true);
+  expect(parse(files.get(home)!).transactions.map(txn => txn.flag)).toEqual(["*"]);
+  const current = session.snapshot().doc!;
+  const [txn] = current.ledger.transactions;
+  expect(await plugin.saveBook(session, current, removeTransaction(current.ledger, txn.id), { before: txn })).toBe(true);
+  expect(files.get(home)).toEqual(initial);
+});
+
+it("can relink a moved household file only if the original counterpart is there", async () => {
+  const { plugin, session, home, save, files } = await pairedBooks();
+  expect(await save()).toBe(true);
+  const doc = session.snapshot().doc!;
+  const [before] = doc.ledger.transactions;
+  const moved = { ...home, path: "moved/2026.bean" } as TFile;
+  host.vault.getFileByPath.mockImplementation(path => path === moved.path ? moved : null);
+  const after = allocateExpense(before, { ...readSplit(before)!, household: moved.path, percent: "20" });
+  const relink = () => plugin.saveBook(session, doc, updateTransaction(doc.ledger, before.id, after), { before, after });
+  files.set(moved, format(createFiscalLedger(moved.path, 1, "JPY", "household")));
+  expect(await relink()).toBe(false);
+  files.set(moved, files.get(home)!);
+  expect(await relink()).toBe(true);
+  expect(parse(files.get(moved)!).transactions[0].postings[0].amount).toBe(8001);
+});
+
+it("rolls the household file back after an external business edit without publishing a partial update", async () => {
+  const { plugin, business, home, files, save } = await pairedBooks();
+  const other = plugin.attach(home);
+  await other.refresh();
+  const previous = other.snapshot().doc;
+  files.set(business, "; external change");
+  expect(await save()).toBe(false);
+  expect(files.get(business)).toBe("; external change");
+  expect(files.get(home)).toBe(previous!.text);
+  expect(other.snapshot().doc).toBe(previous);
+});
+
+it("never rolls back over an intervening household edit and warns with the affected path", async () => {
+  const { home, files, save } = await pairedBooks();
+  host.vault.process.mockImplementationOnce(async (file: TFile, change: (old: string) => string) =>
+    files.set(file, change(files.get(file)!))).mockImplementationOnce(async () => {
+    files.set(home, "; concurrent change");
+    throw new Error("Write failed");
+  });
+  expect(await save()).toBe(false);
+  expect(files.get(home)).toBe("; concurrent change");
+  expect(host.notice).toHaveBeenCalledWith(expect.stringContaining(home.path));
+});
+
+it("rejects stale or incompatible household targets before writing to the business ledger", async () => {
+  const { plugin, business, home, files, save } = await pairedBooks();
+  const other = plugin.attach(home);
+  await other.refresh();
+  const initial = files.get(business);
+  files.set(home, "; unrelated file");
+  expect(await save()).toBe(false);
+  expect(files.get(home)).toBe("; unrelated file");
+  await other.refresh();
+  expect(await save()).toBe(false);
+  expect(files.get(business)).toBe(initial);
 });
 
 it("reuses one right sidebar across startup, command and ribbon", async () => {
@@ -181,6 +281,31 @@ it("validates the ledger and date in note reports", async () => {
     "ledger: x.bean\nmonth: 2026-13", "ledger: x.bean\nreport: unknown", "ledger: x.bean\nledger: y.bean"]) {
     expect(parseBlock(invalid)).toBeUndefined();
   }
+});
+
+it("checks only attached receipts, matching renamed copies by bytes and excluding the editing row", async () => {
+  const { receiptDuplicate } = await import("./receipts");
+  const rows = parse('2026-02-03 * "Store"\n  document: "old.png"\n  Expenses:Food  300 JPY\n  Assets:Cash\n').transactions;
+  const bytes = new TextEncoder().encode("image").buffer;
+  const source = { path: "old.png", extension: "png", stat: { size: 5 } };
+  const copy = { ...source, path: "copied.png" };
+  const read = vi.fn(async () => bytes);
+  const vault = {
+    getFileByPath: (path: string) => path === source.path ? source : path === copy.path ? copy : null,
+    readBinary: read,
+  } as unknown as App["vault"];
+  const upload = (text: string) => new File([text], "renamed.png", { type: "image/png" });
+  expect(await receiptDuplicate(vault, rows, "old.png")).toBe(rows[0]);
+  expect(await receiptDuplicate(vault, rows, "old.png", rows[0].id)).toBeUndefined();
+  expect(await receiptDuplicate(vault, rows, upload("longer"))).toBeUndefined();
+  expect(await receiptDuplicate(vault, [], upload("image"))).toBeUndefined();
+  expect(read).not.toHaveBeenCalled();
+  expect(await receiptDuplicate(vault, rows, upload("other"))).toBeUndefined();
+  expect(await receiptDuplicate(vault, rows, upload("image"))).toBe(rows[0]);
+  expect(await receiptDuplicate(vault, rows, { source: copy as TFile, path: copy.path, move: false })).toBe(rows[0]);
+  expect(await receiptDuplicate(vault, rows, copy.path)).toBe(rows[0]);
+  read.mockRejectedValueOnce(new Error("unavailable"));
+  expect(await receiptDuplicate(vault, rows, upload("image"))).toBeUndefined();
 });
 
 it("stores receipts beside the ledger without overwriting an existing file", async () => {

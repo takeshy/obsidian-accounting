@@ -392,7 +392,7 @@ export function generateSubsidiaryLedger(
 }
 
 /** Generate month strings between two dates (inclusive) */
-function monthRange(dateFrom: string, dateTo: string): string[] {
+export function monthsInRange(dateFrom: string, dateTo: string): string[] {
   const months: string[] = [];
   const [startY, startM] = dateFrom.slice(0, 7).split("-").map(Number);
   const [endY, endM] = dateTo.slice(0, 7).split("-").map(Number);
@@ -428,7 +428,7 @@ export function generateDashboardData(
     );
     if (dateFrom < earliest) dateFrom = earliest;
   }
-  const months = monthRange(dateFrom, dateTo);
+  const months = monthsInRange(dateFrom, dateTo);
 
   // --- Monthly income vs expenses ---
   const monthlyIncome = new Map<string, number>();
