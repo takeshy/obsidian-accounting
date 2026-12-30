@@ -121,7 +121,7 @@ const translations: Record<string, Record<string, string>> = {
     "split.next": "Save both & next",
     "split.summary": "Split household expense · {0}% business of {1} JPY",
     "split.mirror": "Split household expense · Edit or delete in the business ledger.",
-    "split.delete": "Delete this expense and its linked entry in {0}?",
+    "split.delete": "Delete both the business expense and its linked household entry?\nBusiness · {0}\nHousehold · {1}",
     "split.invalid": "Use whole yen and 0.01–99.99% with up to two decimal places. Each share must be at least ¥1.",
     "split.hint": "Round down the business share to whole yen. The remainder goes to the household.",
     "split.target": "Select a JPY household ledger for the same fiscal year and accounts open on this date.",
@@ -255,6 +255,9 @@ const translations: Record<string, Record<string, string>> = {
     "receipt.one": "Attach one receipt at a time.",
     "receipt.preview": "Toggle large receipt preview",
     "txn.edit": "Edit Transaction",
+    "txn.delete": "Delete transaction",
+    "txn.deleteConfirm": "Delete this transaction from {0}?",
+    "txn.keepAttachment": "The attached file will stay in your vault.",
     "txn.payee": "Payee",
     "txn.narration": "Narration",
     "txn.flag.complete": "Complete",
@@ -279,7 +282,6 @@ const translations: Record<string, Record<string, string>> = {
 
     // Reports
     "pane.entry": "Bookkeeping",
-    "pane.reports": "Reports",
     "report.select": "Select report",
     "dashboard.month": "{0}",
     "dashboard.empty": "No transactions in this period.",
@@ -640,7 +642,7 @@ const translations: Record<string, Record<string, string>> = {
     "split.next": "両方に保存して次へ",
     "split.summary": "家事按分　総額{1}円のうち事業{0}%",
     "split.mirror": "家事按分の家計分です。修正・削除は事業帳簿から行ってください。",
-    "split.delete": "この仕訳と、{0} の対応する家計分を両方削除しますか？",
+    "split.delete": "事業側の仕訳と対応する家計分を両方削除しますか？\n事業帳簿　{0}\n家計簿　{1}",
     "split.invalid": "総額は整数円、事業割合は0.01～99.99%（小数第2位まで）で、両方が1円以上になるように入力してください。",
     "split.hint": "事業分の1円未満を切り捨て、残りを家計分にします。",
     "split.target": "同じ年度の円建て家計簿と、取引日に使える費目・口座を選んでください。",
@@ -766,6 +768,9 @@ const translations: Record<string, Record<string, string>> = {
     "receipt.one": "領収書は1枚ずつ添付してください。",
     "receipt.preview": "領収書の拡大表示を切り替え",
     "txn.edit": "取引を編集",
+    "txn.delete": "仕訳を削除",
+    "txn.deleteConfirm": "{0} から次の仕訳を削除しますか？",
+    "txn.keepAttachment": "添付ファイルは Vault に残ります。",
     "txn.payee": "取引先",
     "txn.narration": "摘要",
     "txn.flag.complete": "確定",
@@ -790,7 +795,6 @@ const translations: Record<string, Record<string, string>> = {
 
     // Reports
     "pane.entry": "帳簿管理",
-    "pane.reports": "レポート",
     "report.select": "レポートを選択",
     "dashboard.month": "{0}月",
     "dashboard.empty": "この期間に取引はありません。",

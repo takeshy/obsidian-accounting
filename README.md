@@ -43,7 +43,7 @@ To build from source, use Node.js 22 and run `npm ci` followed by `npm run build
 
 ## Quick start
 
-On desktop, click the book icon in the left ribbon or run **Accounting: Open bookkeeping panel**. The right sidebar lets you open or create a ledger, enter transactions and manage accounts and templates. Reports open in the main area.
+On desktop and mobile, run **Accounting: Open bookkeeping panel** or select the book icon in the ribbon. In Obsidian's right sidebar, open or create a ledger, enter transactions and manage accounts and templates. Reports open in the main tab. On a phone, swipe left from the right edge and select **Bookkeeping** to return to the panel.
 
 Selecting a ledger tab changes the file shown at the top of the sidebar. Opening a note or PDF keeps that ledger selected, so you can record a purchase while reading its receipt. Check the path before saving. Click **Journal** in the sidebar to return to the report. Editing a journal entry opens the form in the sidebar.
 
@@ -58,7 +58,9 @@ Start a practice ledger with ¥50,000 in cash, then spend ¥1,200 on stationery.
 | 2026-01-01 | | Opening balances | Cash | Opening Capital | 50000 |
 | 2026-06-12 | Pine Stationery | Notebook and pens | Supplies / Consumables | Cash | 1200 |
 
-Open **Journal** to check both entries. In **Balance Sheet**, set the date to June 12, 2026. **Cash** under **Assets** should now be **¥48,800**. On a narrow mobile screen, switch between **Bookkeeping** and **Reports** at the top.
+Open **Journal** to check both entries. In **Balance Sheet**, set the date to June 12, 2026. **Cash** under **Assets** should now be **¥48,800**.
+
+If you saved an entry in the wrong ledger, use the trash icon in **Recent Transactions** or **Journal**, or choose **Delete** in the editor. Check the ledger path, date and amounts before confirming. For a linked expense, deleting the business entry also removes its household counterpart. Attached files stay in the vault.
 
 The second entry appears in your file as follows.
 
@@ -298,7 +300,7 @@ The [illustrated guide](docs/guide-en.png) covers 27 topics, including [househol
 
 ## Data storage and privacy
 
-- New ledgers default to `accounting/<year>.beancount`. You can change the path when creating a file. Settings and journal templates are stored in the vault's plugin configuration. When Obsidian restores the desktop sidebar, it uses the ledger path saved in the workspace. Unsaved forms are not restored.
+- New ledgers default to `accounting/<year>.beancount`. You can change the path when creating a file. Settings and journal templates are stored in the vault's plugin configuration. When Obsidian restores the sidebar, it uses the ledger path saved in the workspace. Unsaved forms are not restored.
 - The plugin parses the selected CSV and matches rules and history on your device.
 - **Decisions API** sends candidate categories to the chosen service along with the manual payee and narration, eligible CSV descriptions and payment direction, or receipt merchant and item names or narration. It does not send files, transaction history, date or amount fields to the classifier. Text in descriptions is sent as entered. This additional service is external even when reading receipts locally. Leave it off to keep processing on your device.
 - The Japanese tax rule buttons contact GitHub for release details and a ZIP only when clicked. No notes or ledger data are sent. The plugin stores the installed version and file hashes in its settings to detect local edits.

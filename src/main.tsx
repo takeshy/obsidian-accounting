@@ -22,7 +22,6 @@ import { LedgerSession, type LedgerDocument } from "./session";
 import { LedgerContext, StoreState } from "./store";
 import { AccountingSettings, DEFAULT_SETTINGS, JournalTemplate, LedgerData, LedgerTemplate, Transaction } from "./types";
 import { LedgerPanel } from "./ui/LedgerPanel";
-import { Icon } from "./ui/Icon";
 import { MainView } from "./ui/MainView";
 import { notifyError } from "./ui/notice";
 import { findOntologyDocuments, OntologyPicker, RuleCheckModal } from "./ui/RuleCheckModal";
@@ -101,18 +100,17 @@ export default class AccountingPlugin extends Plugin {
     });
     const panelTitle = label("Open bookkeeping panel", "帳簿管理を開く");
     this.registerView(VIEW, leaf => new LedgerView(leaf, this));
-    if (!Platform.isMobile) {
-      this.registerView(SIDEBAR, leaf => new BookkeepingView(leaf, this));
-      this.addCommand({ id: "open-bookkeeping", name: panelTitle, callback: () => this.showSidebar() });
-      this.registerEvent(this.app.workspace.on("active-leaf-change", leaf => {
-        if (leaf?.view instanceof LedgerView) leaf.view.activate();
-      }));
-      this.app.workspace.onLayoutReady(() => {
-        if (this.unloaded) return;
-        this.app.workspace.getActiveViewOfType(LedgerView)?.activate();
-        void this.ensureSidebar().catch(notifyError);
-      });
-    }
+    this.registerView(SIDEBAR, leaf => new BookkeepingView(leaf, this));
+    this.addCommand({ id: "open-bookkeeping", name: panelTitle, callback: () => this.showSidebar() });
+    this.addRibbonIcon("book-open", panelTitle, () => this.showSidebar());
+    this.registerEvent(this.app.workspace.on("active-leaf-change", leaf => {
+      if (leaf?.view instanceof LedgerView) leaf.view.activate();
+    }));
+    this.app.workspace.onLayoutReady(() => {
+      if (this.unloaded) return;
+      this.app.workspace.getActiveViewOfType(LedgerView)?.activate();
+      void this.ensureSidebar().catch(notifyError);
+    });
     this.registerEvent(this.app.vault.on("modify", file => {
       if (file instanceof TFile) void this.sessions.get(file)?.refresh().catch(notifyError);
     }));
@@ -135,12 +133,6 @@ export default class AccountingPlugin extends Plugin {
     this.addCommand({ id: "new-ledger", name: label("Create ledger", "帳簿を作成"), callback: () => this.createDialog() });
     this.addCommand({ id: "open-guide", name: t("guide.open"), callback: this.openGuide });
     this.addCommand({ id: "check-rules", name: label("Check rules with an OKF ontology", "OKF のルールで判定"), callback: () => this.checkRules() });
-    const ribbon = Platform.isMobile ? label("Open accounting ledger", "会計帳簿を開く") : panelTitle;
-    this.addRibbonIcon("book-open", ribbon, () => {
-      if (!Platform.isMobile) return this.showSidebar();
-      if (this.app.vault.getFiles().some(f => extensions.includes(f.extension.toLowerCase()))) this.pick();
-      else this.createDialog();
-    });
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
       if (file instanceof TFile && receiptMime(file.extension) && this.ai.snapshot().length) {
         menu.addItem(item => item.setTitle(t("receipt.menu")).setIcon("receipt").onClick(() => {
@@ -150,7 +142,7 @@ export default class AccountingPlugin extends Plugin {
             if (!session) throw new Error(t("file.changed"));
             if (!session.snapshot().doc) await session.refresh();
             session.setUI({ receipt: file });
-            if (!Platform.isMobile) this.showSidebar();
+            this.showSidebar(session);
           };
           if (this.selected) void start(this.selected.file).catch(notifyError);
           else new LedgerPicker(this.app, ledger => { void start(ledger).catch(notifyError); }).open();
@@ -173,21 +165,24 @@ export default class AccountingPlugin extends Plugin {
     const ws = this.app.workspace;
     const existing = ws.getLeavesOfType(SIDEBAR)[0];
     if (existing) return existing;
-    const leaf = ws.getRightLeaf(false);
+    const leaf = ws.getRightLeaf(false) ?? ws.getRightLeaf(true);
     if (!leaf) return null;
     this.sidebarOpening = leaf.setViewState({ type: SIDEBAR, active: false }).then(() => leaf);
     try { return await this.sidebarOpening; }
     finally { this.sidebarOpening = undefined; }
   }
 
-  showSidebar() {
+  showSidebar(session?: LedgerSession) {
+    if (session) this.select(session);
     void this.ensureSidebar().then(leaf => {
-      if (leaf && !this.unloaded) return this.app.workspace.revealLeaf(leaf);
+      if (this.unloaded) return;
+      if (!leaf) throw new Error(label("Could not open the right sidebar.", "右サイドバーを開けませんでした。"));
+      return this.app.workspace.revealLeaf(leaf);
     }).catch(notifyError);
   }
 
   private renderSidebar() {
-    if (Platform.isMobile || this.unloaded) return;
+    if (this.unloaded) return;
     if (this.app.workspace.layoutReady) this.app.workspace.requestSaveLayout();
     for (const leaf of this.app.workspace.getLeavesOfType(SIDEBAR)) {
       if (leaf.view instanceof BookkeepingView) leaf.view.render();
@@ -270,7 +265,7 @@ export default class AccountingPlugin extends Plugin {
   }
 
   select(session: LedgerSession) {
-    if (Platform.isMobile || session === this.selected || this.sessions.get(session.file) !== session) return;
+    if (session === this.selected || this.sessions.get(session.file) !== session) return;
     const previous = this.selected;
     this.selected = session;
     if (previous && !previous.reports) this.forget(previous.file);
@@ -324,7 +319,9 @@ export default class AccountingPlugin extends Plugin {
     } else {
       await ws.getLeaf("tab").setViewState({ type: VIEW, state: { file: file.path }, active: true });
     }
-    if (!Platform.isMobile) this.showSidebar();
+    // A mobile drawer covers the report. Collapse it without losing the form.
+    if (Platform.isMobile) ws.rightSplit.collapse();
+    else this.showSidebar();
   }
   createDialog() {
     const settings = this.preferences.accountingSettings;
@@ -374,18 +371,24 @@ export default class AccountingPlugin extends Plugin {
   }
 }
 
-function confirmAction(app: App, message: string): Promise<boolean> {
+function confirmAction(app: App, message: string, action?: "delete"): Promise<boolean> {
   return new Promise(resolve => {
     const modal = new Modal(app);
-    modal.setTitle(label("Confirm", "確認"));
-    modal.contentEl.createEl("p", { text: message });
+    modal.setTitle(action === "delete" ? t("txn.delete") : label("Confirm", "確認"));
+    modal.contentEl.createEl("p", { text: message, cls: "accounting-confirm-message" });
     modal.onClose = () => resolve(false);
     new Setting(modal.contentEl)
       .addButton(button => button.setButtonText(label("Cancel", "キャンセル")).onClick(() => modal.close()))
-      .addButton(button => button.setCta().setButtonText(label("Continue", "続行")).onClick(() => {
-        resolve(true);
-        modal.close();
-      }));
+      .addButton(button => {
+        if (action === "delete") {
+          button.setButtonText(t("delete"));
+          button.buttonEl.addClass("mod-warning");
+        } else button.setCta().setButtonText(label("Continue", "続行"));
+        button.onClick(() => {
+          resolve(true);
+          modal.close();
+        });
+      });
     modal.open();
   });
 }
@@ -407,10 +410,7 @@ class LedgerView extends FileView {
   protected async onOpen() {
     this.contentEl.addClass("accounting-workspace");
     this.root = createRoot(this.contentEl);
-    if (!Platform.isMobile) this.addAction("book-open", t("pane.entry"), () => {
-      this.activate();
-      this.plugin.showSidebar();
-    });
+    this.addAction("book-open", t("pane.entry"), () => this.plugin.showSidebar(this.session));
   }
   activate() {
     if (this.session) this.plugin.select(this.session);
@@ -418,11 +418,11 @@ class LedgerView extends FileView {
   async onLoadFile(file: TFile) {
     this.release();
     const session = this.session = this.plugin.attach(file);
-    if (!Platform.isMobile && this.app.workspace.getActiveViewOfType(LedgerView) === this) {
+    if (this.app.workspace.getActiveViewOfType(LedgerView) === this) {
       this.activate();
-      if (this.app.workspace.layoutReady) this.plugin.showSidebar();
+      if (!Platform.isMobile && this.app.workspace.layoutReady) this.plugin.showSidebar();
     }
-    this.root?.render(<LedgerWorkspace key={session.id} plugin={this.plugin} session={session} mode={Platform.isMobile ? "combined" : "report"} />);
+    this.root?.render(<LedgerWorkspace key={session.id} plugin={this.plugin} session={session} mode="report" />);
     await session.refresh();
   }
   private release() {
@@ -480,7 +480,7 @@ class BookkeepingView extends ItemView {
 interface WorkspaceProps {
   plugin: AccountingPlugin;
   session: LedgerSession;
-  mode: "combined" | "report" | "entry";
+  mode: "report" | "entry";
 }
 
 function LedgerWorkspace(props: WorkspaceProps) {
@@ -496,12 +496,8 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
   const prefs = React.useSyncExternalStore(plugin.subscribe, plugin.snapshot);
   const aiProviders = React.useSyncExternalStore(plugin.ai.subscribe, plugin.ai.snapshot);
   const decisionModels = React.useSyncExternalStore(plugin.ai.subscribe, plugin.ai.decisionSnapshot);
-  const [pane, setPane] = React.useState<"entry" | "reports">("reports");
   const parent = file.parent?.isRoot() ? "" : (file.parent?.path ?? "");
   const sibling = (name: string) => parent ? `${parent}/${name}` : name;
-  React.useEffect(() => {
-    if (mode === "combined" && ui.receipt) setPane("entry");
-  }, [mode, ui.receipt]);
   const store = {
     path: file.path,
     vault: plugin.app.vault,
@@ -510,18 +506,14 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
       if (!target) throw new Error(t("receipt.missing"));
       await plugin.app.workspace.getLeaf("tab").openFile(target);
     },
-    confirm: (message: string) => confirmAction(plugin.app, message),
+    confirm: (message: string, action?: "delete") => confirmAction(plugin.app, message, action),
     activeReport: "dashboard" as const, filterAccount: "", filterQuery: "", filterDateFrom: "", filterDateTo: "", editingTxnId: null,
     ...ui, ledger: doc.ledger, fileName: file.name, settings: { ...prefs.accountingSettings, defaultCurrency: doc.ledger.options.operating_currency || prefs.accountingSettings.defaultCurrency },
     templates: isHousehold(doc.ledger) ? prefs.householdTemplates : prefs.journalTemplates,
     setState: (partial: Partial<StoreState>) => {
       session.setUI(partial);
-      if (mode === "combined") {
-        if (partial.editingTxnId || partial.copyTxnId) setPane("entry");
-        if (partial.activeReport) setPane("reports");
-      } else if (mode === "report" && (partial.editingTxnId || partial.copyTxnId)) {
-        plugin.select(session);
-        plugin.showSidebar();
+      if (mode === "report" && (partial.editingTxnId || partial.copyTxnId)) {
+        plugin.showSidebar(session);
       } else if (mode === "entry" && partial.activeReport) {
         void plugin.open(file).catch(notifyError);
       }
@@ -547,25 +539,9 @@ function LedgerContent({ plugin, session, mode, doc, ui }: WorkspaceProps & {
       new Notice(label(`Saved ${saved.path}`, `${saved.path} に保存しました。`));
     },
   };
-  if (mode !== "combined") {
-    return <LedgerContext.Provider value={store}>
-      {mode === "entry" ? <LedgerPanel api={api} /> : <MainView />}
-    </LedgerContext.Provider>;
-  }
   return (
     <LedgerContext.Provider value={store}>
-      <div className="accounting-pane-switch">
-        <button aria-pressed={pane === "entry"} onClick={() => setPane("entry")}>
-          <Icon name="book" />{t("pane.entry")}
-        </button>
-        <button aria-pressed={pane === "reports"} onClick={() => setPane("reports")}>
-          <Icon name="dashboard" />{t("pane.reports")}
-        </button>
-      </div>
-      <div className="accounting-columns" data-pane={pane}>
-        <LedgerPanel api={api} />
-        <MainView />
-      </div>
+      {mode === "entry" ? <LedgerPanel api={api} /> : <MainView />}
     </LedgerContext.Provider>
   );
 }

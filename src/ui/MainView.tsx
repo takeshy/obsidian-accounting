@@ -13,7 +13,8 @@ import { TagReport } from "./TagReport";
 import { matchesMarker, monthRange } from "../core/workflows";
 import { normalizeMarker } from "../core/tags";
 import { postingTag } from "../core/posting-tags";
-import { isHousehold, removeTransaction, updateTransaction } from "../core/ledger";
+import { isHousehold, updateTransaction } from "../core/ledger";
+import { DeleteTransaction } from "./DeleteTransaction";
 import { householdPath, mirrorId, readSplit } from "../core/shared-expense";
 import { formatNum, currencyLabel, localDate } from "../format";
 
@@ -297,12 +298,6 @@ function JournalView({ ledger, transactions }: { ledger: LedgerData; transaction
   // Sort by date descending
   txns.sort((a, b) => b.date.localeCompare(a.date));
 
-  async function handleDelete(txn: Transaction) {
-    const path = householdPath(txn);
-    if (!await store.confirm(path ? tFormat("split.delete", path) : t("delete") + "?")) return;
-    await saveLedger(removeTransaction(ledger, txn.id), path ? { before: txn } : undefined);
-  }
-
   async function complete(txn: Transaction) {
     const after = { ...txn, flag: "*" as const };
     await saveLedger(updateTransaction(ledger, txn.id, { flag: "*" }), householdPath(txn) ? { before: txn, after } : undefined);
@@ -345,14 +340,7 @@ function JournalView({ ledger, transactions }: { ledger: LedgerData; transaction
             >
               <Icon name="edit" />
             </button>
-            <button
-              className="accounting-icon-btn accounting-btn-danger" aria-label={t("delete")}
-              disabled={readOnly}
-              onClick={() => void handleDelete(txn).catch(notifyError)}
-              title={t("delete")}
-            >
-              <Icon name="delete" />
-            </button>
+            <DeleteTransaction txn={txn} />
           </div>
           <div className="accounting-txn-postings">
             {txn.postings.map((p, i) => (

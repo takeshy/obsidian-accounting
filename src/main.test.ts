@@ -6,13 +6,17 @@ import { allocateExpense, mirrorId, readSplit, splitId } from "./core/shared-exp
 import { createFiscalLedger } from "./core/fiscal";
 import { format } from "./core/formatter";
 import { parse } from "./core/parser";
+import { deleteTransaction, type DeleteContext } from "./ui/DeleteTransaction";
+import { DEFAULT_SETTINGS } from "./types";
 import AccountingPlugin from "./main";
 
 const host = vi.hoisted(() => ({
   platform: { isMobile: false },
   workspace: {
     on: vi.fn(), trigger: vi.fn(), onLayoutReady: vi.fn(), getActiveViewOfType: vi.fn(),
-    getLeavesOfType: vi.fn(() => []), getRightLeaf: vi.fn(), revealLeaf: vi.fn(),
+    getLeavesOfType: vi.fn(), getRightLeaf: vi.fn(), revealLeaf: vi.fn(),
+    layoutReady: false, requestSaveLayout: vi.fn(), setActiveLeaf: vi.fn(),
+    rightSplit: { collapse: vi.fn() },
   },
   addCommand: vi.fn(), addRibbonIcon: vi.fn(),
   registerView: vi.fn(),
@@ -40,7 +44,7 @@ vi.mock("obsidian", () => ({
   MarkdownRenderChild: class {}, ItemView: class {},
   FileView: class {
     app = { vault: host.vault, workspace: host.workspace };
-    addAction() {}
+    addAction = vi.fn();
     contentEl = { addClass: vi.fn() };
     registerEvent() {}
   },
@@ -52,6 +56,9 @@ vi.mock("obsidian", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   host.platform.isMobile = false;
+  host.workspace.layoutReady = false;
+  host.workspace.getLeavesOfType.mockReturnValue([]);
+  host.workspace.getRightLeaf.mockReset();
   host.workspace.getActiveViewOfType.mockReturnValue(null);
 });
 
@@ -137,6 +144,54 @@ it("writes, confirms and deletes a split with an open household tab and preserve
   expect(files.get(home)).toEqual(initial);
 });
 
+it("confirms the saved transaction and path before deleting just that business entry", async () => {
+  const { plugin, session, business, home, files } = await pairedBooks();
+  const before = files.get(business)!;
+  const untouched = files.get(home);
+  files.set(business, before + '2026-02-01 * "Cafe" "Lunch"\n  document: "receipts/lunch.pdf"\n  Expenses:Supplies  1200 JPY\n  Assets:Cash  -1200 JPY\n');
+  await session.refresh();
+  const doc = session.snapshot().doc!;
+  const [txn] = doc.ledger.transactions;
+  const confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+  const store: DeleteContext = {
+    ledger: doc.ledger, path: business.path, settings: DEFAULT_SETTINGS, confirm,
+    saveLedger: (next, change) => plugin.saveBook(session, doc, next, change),
+  };
+  expect(await deleteTransaction(store, txn)).toBe(false);
+  const [message, action] = confirm.mock.calls[0];
+  expect(action).toBe("delete");
+  for (const text of [business.path, "2026-02-01", "Cafe", "Lunch", "1,200 JPY", "attached file"]) {
+    expect(message).toContain(text);
+  }
+  expect(host.vault.process).not.toHaveBeenCalled();
+  expect(await deleteTransaction(store, txn)).toBe(true);
+  expect(files.get(business)).toBe(before);
+  expect(files.get(home)).toBe(untouched);
+  expect(host.vault.process).toHaveBeenCalledTimes(1);
+});
+
+it("names both ledgers for a linked deletion and rejects household mirrors and generated rows", async () => {
+  const { plugin, business, home, session, save, files } = await pairedBooks();
+  const original = new Map(files);
+  expect(await save()).toBe(true);
+  const doc = session.snapshot().doc!;
+  const [txn] = doc.ledger.transactions;
+  const confirm = vi.fn().mockResolvedValue(true);
+  const store: DeleteContext = {
+    ledger: doc.ledger, path: business.path, settings: DEFAULT_SETTINGS, confirm,
+    saveLedger: (next, change) => plugin.saveBook(session, doc, next, change),
+  };
+  const household = parse(files.get(home)!);
+  expect(await deleteTransaction({ ...store, ledger: household }, household.transactions[0])).toBe(false);
+  const pad = { ...txn, generatedPad: true };
+  expect(await deleteTransaction({ ...store, ledger: { ...doc.ledger, transactions: [pad] } }, pad)).toBe(false);
+  expect(confirm).not.toHaveBeenCalled();
+  expect(await deleteTransaction(store, txn)).toBe(true);
+  expect(confirm.mock.calls[0][0]).toContain(business.path);
+  expect(confirm.mock.calls[0][0]).toContain(home.path);
+  expect(files).toEqual(original);
+});
+
 it("can relink a moved household file only if the original counterpart is there", async () => {
   const { plugin, session, home, save, files } = await pairedBooks();
   expect(await save()).toBe(true);
@@ -190,7 +245,8 @@ it("rejects stale or incompatible household targets before writing to the busine
   expect(files.get(business)).toBe(initial);
 });
 
-it("reuses one right sidebar across startup, command and ribbon", async () => {
+it.each([false, true])("reuses one right sidebar across startup, command and ribbon (mobile %s)", async mobile => {
+  host.platform.isMobile = mobile;
   const plugin = new AccountingPlugin({} as App, {} as PluginManifest);
   await plugin.onload();
   expect(host.registerView.mock.calls.map(([id]) => id)).toEqual(["accounting-ledger", "accounting-bookkeeping"]);
@@ -204,7 +260,8 @@ it("reuses one right sidebar across startup, command and ribbon", async () => {
   expect(leaf.setViewState).toHaveBeenCalledWith({ type: "accounting-bookkeeping", active: false });
 });
 
-it("keeps the selected ledger while reading a note and isolates other tabs and late reads", async () => {
+it.each([false, true])("keeps the selected ledger while reading a note and isolates other tabs and late reads (mobile %s)", async mobile => {
+  host.platform.isMobile = mobile;
   const plugin = new AccountingPlugin({} as App, {} as PluginManifest);
   await plugin.onload();
   const makeView = host.registerView.mock.calls[0][1];
@@ -239,18 +296,32 @@ it("keeps the selected ledger while reading a note and isolates other tabs and l
   expect(host.vault.process).not.toHaveBeenCalled();
 });
 
-it("keeps the combined mobile view without registering a desktop panel", async () => {
+it("uses the native mobile drawer without obscuring reports or resetting their filters", async () => {
   host.platform.isMobile = true;
+  host.workspace.layoutReady = true;
   const plugin = new AccountingPlugin({} as App, {} as PluginManifest);
   await plugin.onload();
-  expect(host.registerView).toHaveBeenCalledTimes(1);
-  expect(host.workspace.onLayoutReady).not.toHaveBeenCalled();
   const view = host.registerView.mock.calls[0][1]({});
+  const file = { path: "2026.bean" } as TFile;
+  const report = { view, getViewState: () => ({ state: { file: file.path } }) };
+  const drawer = { view: {} };
+  host.workspace.getActiveViewOfType.mockReturnValue(view);
+  host.workspace.getLeavesOfType.mockImplementation(type => type === "accounting-ledger" ? [report] : [drawer]);
   await view.onOpen();
   host.vault.read.mockResolvedValue("");
-  await view.onLoadFile({ path: "2026.bean" });
-  expect(host.render.mock.lastCall![0].props.mode).toBe("combined");
+  await view.onLoadFile(file);
+  const { session, mode } = host.render.mock.lastCall![0].props;
+  expect(mode).toBe("report");
+  expect(plugin.sidebarState().selected).toBe(session);
+  expect(host.workspace.revealLeaf).not.toHaveBeenCalled();
+  session.setUI({ activeReport: "journal", filterQuery: "Lunch" });
+  view.addAction.mock.calls[0][2]();
+  await vi.waitFor(() => expect(host.workspace.revealLeaf).toHaveBeenCalledWith(drawer));
+  await plugin.open(file);
+  expect(host.workspace.revealLeaf).toHaveBeenLastCalledWith(report);
+  expect(host.workspace.rightSplit.collapse).toHaveBeenCalledTimes(1);
   expect(host.workspace.getRightLeaf).not.toHaveBeenCalled();
+  expect(session.snapshot().ui).toEqual({ activeReport: "journal", filterQuery: "Lunch" });
 });
 
 it("restores a sidebar target without a report and ignores deferred state after selection", async () => {

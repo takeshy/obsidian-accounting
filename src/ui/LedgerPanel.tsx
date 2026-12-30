@@ -6,6 +6,7 @@ import * as React from "preact/compat";
 import type { AiProvider, DecisionModel } from "../ai/providers";
 import { decisionClient } from "../ai/decisions";
 import { DecisionSuggestion } from "./DecisionSuggestion";
+import { DeleteTransaction } from "./DeleteTransaction";
 import type { BankRule } from "../core/suggestions";
 import { canSaveOccurrence, formPostings, householdKind, monthlyDrafts, occurrenceKey, possibleDuplicate, remainingAmount, scheduleKey, withSchedule } from "../core/workflows";
 import { AiEntry } from "./AiEntry";
@@ -119,9 +120,6 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
   const [showAttachment, setShowAttachment] = React.useState(false);
   const journal = React.useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {
-    if (view === "addTransaction") journal.current?.focus({ preventScroll: true });
-  }, [view]);
-  React.useLayoutEffect(() => {
     if (attachment) setShowAttachment(true);
   }, [attachment]);
   const dateInput = React.useRef<HTMLInputElement>(null);
@@ -178,6 +176,30 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
 
   // Editing transaction ID (set from MainView's edit button)
   const [editingId, setEditingId] = React.useState<string | null>(null);
+
+  function closeEditor() {
+    setEditingId(null);
+    setSplit(undefined);
+    setAiDraft(undefined);
+    setTxnNote("");
+    setAttachment("");
+    setView("main");
+  }
+
+  React.useLayoutEffect(() => {
+    if (view !== "addTransaction" || !journal.current) return;
+    journal.current.scrollTop = 0;
+    journal.current.focus({ preventScroll: true });
+  }, [view, editingId]);
+
+  // The same entry can be deleted from the journal while the drawer is closed.
+  // Keep edits to other entries and drafts intact.
+  const previousCount = React.useRef(ledger.transactions.length);
+  React.useLayoutEffect(() => {
+    if (ledger.transactions.length < previousCount.current && editingId &&
+        !ledger.transactions.some(txn => txn.id === editingId)) closeEditor();
+    previousCount.current = ledger.transactions.length;
+  }, [ledger.transactions, editingId]);
 
   // When MainView sets editingTxnId, populate form and switch to edit view
   React.useEffect(() => {
@@ -885,7 +907,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
     return (
       <div className="accounting-panel accounting-journal" ref={journal} tabIndex={-1}
         {...receiptEvents(setAttachment, notifyError, saving)}>
-        <h3>{editingId ? t("txn.edit") : t("txn.new")}{household && <small className="accounting-book-label">{t("book.household")}</small>}</h3>
+        <div className="accounting-panel-header">
+          <h3>{editingId ? t("txn.edit") : t("txn.new")}{household && <small className="accounting-book-label">{t("book.household")}</small>}</h3>
+          {original && <DeleteTransaction txn={original} editor={{ saving, setSaving }} />}
+        </div>
         {aiDraft && <p className="accounting-review">{t("ai.review")}</p>}
         {decision && <div className="accounting-decision-status" role="status">
           {tFormat(decision.failed ? "decision.fallback" : "decision.result", decision.label, decision.applied, decision.total)}
@@ -996,17 +1021,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           {!editingId && <button className="accounting-btn" disabled={saving} onClick={() => submit(true)}>
             {split?.household ? t("split.next") : t("txn.next")}
           </button>}
-          <button
-            className="accounting-btn"
-            disabled={saving} onClick={() => {
-              setEditingId(null);
-              setSplit(undefined);
-              setAiDraft(undefined);
-              setTxnNote("");
-              setAttachment("");
-              setView("main");
-            }}
-          >
+          <button className="accounting-btn" disabled={saving} onClick={closeEditor}>
             {t("cancel")}
           </button>
         </div>
@@ -1470,6 +1485,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
             </button>
             <button className="accounting-icon-btn" aria-label={t("txn.copy")} title={t("txn.copy")}
               disabled={txn.generatedPad || !!mirrorId(txn)} onClick={() => loadForm(txn, true)}><Icon name="copy" /></button>
+            <DeleteTransaction txn={txn} />
             </div>
           );
         })}

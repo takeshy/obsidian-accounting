@@ -23,7 +23,7 @@ export interface LedgerStore extends StoreState {
   openDocument(path: string): Promise<void>;
   path: string;
   vault: Vault;
-  confirm(message: string): Promise<boolean>;
+  confirm(message: string, action?: "delete"): Promise<boolean>;
   saveLedger: (ledger: LedgerData, split?: SplitChange) => Promise<boolean>;
 }
 export const LedgerContext = React.createContext<LedgerStore | null>(null);

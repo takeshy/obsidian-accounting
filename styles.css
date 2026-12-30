@@ -1,6 +1,5 @@
-/* Desktop reports and bookkeeping live in separate Obsidian views. */
+/* Reports and bookkeeping live in separate Obsidian views. */
 .accounting-workspace.view-content {
-  container: workspace / inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -38,56 +37,18 @@
 .accounting-sidebar :is(.accounting-dialog-header, .accounting-dialog-body, .accounting-dialog-footer) { padding: 10px; }
 .accounting-sidebar .accounting-dialog-footer { flex-wrap: wrap; }
 
-/* Mobile keeps both panes mounted when switching between them. */
-.accounting-columns {
-  display: grid;
-  grid-template-columns: clamp(310px, 31%, 408px) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  flex: 1;
-  min-height: 0;
-}
-.accounting-columns > * { overflow: auto; }
-.accounting-columns > .accounting-panel { border-inline-end: 1px solid var(--background-modifier-border); }
-/* Obsidian's floating phone navigation overlays both independently scrolling panes. */
-.is-phone:is(.is-floating-nav, .auto-full-screen) .accounting-columns {
+/* Allow the last controls to scroll clear of Obsidian's floating phone navigation. */
+.is-phone:is(.is-floating-nav, .auto-full-screen) .accounting-workspace {
   --ac-nav-space: max(0px, var(--navbar-height, 56px) + var(--navbar-bottom-offset, env(safe-area-inset-bottom, 0px)) - var(--keyboard-height, 0px));
 }
-.accounting-columns > :is(.accounting-panel, .accounting-main) {
+.is-phone .accounting-workspace :is(.accounting-panel, .accounting-main) {
   padding-bottom: max(38px, var(--ac-nav-space, 0px) + 12px);
   scroll-padding-bottom: var(--ac-nav-space, 0px);
 }
-.accounting-columns .accounting-dialog-overlay {
-  padding-bottom: calc(12px + var(--ac-nav-space, 0px));
+.is-phone .accounting-workspace .accounting-dialog-overlay {
+  padding-bottom: calc(6px + var(--ac-nav-space, 0px));
 }
-.accounting-pane-switch { display: none; }
-@container workspace (max-width: 780px) {
-  .accounting-columns { grid-template-columns: minmax(0, 1fr); }
-  .accounting-columns[data-pane="entry"] > .accounting-main,
-  .accounting-columns[data-pane="reports"] > .accounting-panel { display: none; }
-  .accounting-pane-switch {
-    display: flex;
-    gap: 4px;
-    padding: 6px;
-    background: var(--background-secondary);
-    border-bottom: 1px solid var(--background-modifier-border);
-  }
-  .accounting-pane-switch button {
-    flex: 1;
-    display: flex;
-    gap: 6px;
-    justify-content: center;
-    cursor: pointer;
-    font-size: 13px;
-    color: var(--text-muted);
-    background: transparent;
-    box-shadow: none;
-  }
-  .accounting-pane-switch button[aria-pressed="true"] {
-    background: var(--background-primary);
-    color: var(--text-normal);
-    box-shadow: var(--input-shadow);
-  }
-}
+.accounting-confirm-message { white-space: pre-line; overflow-wrap: anywhere; }
 
 .accounting-main,
 .accounting-panel,
@@ -292,6 +253,7 @@
   border-color: color-mix(in srgb, var(--ac-profit) 34%, var(--ac-surface));
   background: color-mix(in srgb, var(--ac-profit) 9%, var(--ac-surface));
 }
+.accounting-panel .accounting-link.accounting-btn-danger,
 .accounting-btn-danger:hover:enabled { color: var(--ac-bad); }
 .accounting-actions, .accounting-form-actions, .accounting-dialog-footer, .accounting-filters {
   display: flex;
@@ -1014,9 +976,11 @@ h3 .accounting-book-label { margin-left: 8px; vertical-align: middle; }
   .accounting-entry { grid-template-columns: 1fr 1.2fr; }
   .accounting-entry .accounting-btn-template svg { display: none; }
 }
-@container entry (max-width: 265px) {
+@container entry (max-width: 320px) {
   .accounting-recent-txn-item { grid-template-columns: minmax(0, 1fr) auto; }
   .accounting-recent-txn-item .accounting-symbol { display: none; }
+}
+@container entry (max-width: 265px) {
   .accounting-entry { grid-template-columns: 1fr; }
   .accounting-tools { gap: 0; }
 }
@@ -1195,7 +1159,7 @@ h3 .accounting-book-label { margin-left: 8px; vertical-align: middle; }
 .accounting-ai button { min-height: 36px; height: auto; white-space: normal; }
 
 @media (pointer: coarse) {
-  .accounting-workspace :is(.accounting-pane-switch button, .accounting-btn, .accounting-link,
+  .accounting-workspace :is(.accounting-target button, .accounting-btn, .accounting-link,
     .accounting-icon-btn, .accounting-tools button, .accounting-report-picker, .accounting-autocomplete-item),
   .accounting-guide footer button, .accounting-guide > select, .accounting-ai button {
     min-height: 44px;
@@ -1220,7 +1184,7 @@ h3 .accounting-book-label { margin-left: 8px; vertical-align: middle; }
   .accounting-ai p { padding: 8px 10px; }
 }
 
-.accounting-recent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-right: 5px; }
+.accounting-recent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; padding-right: 5px; }
 .accounting-recent-row .accounting-recent-txn-item { padding-right: 4px; }
 .accounting-recurring { margin-block: 10px; border: 1px solid var(--ac-border); border-radius: 9px; padding: 9px; }
 .accounting-recurring summary { cursor: pointer; font-weight: 550; }
