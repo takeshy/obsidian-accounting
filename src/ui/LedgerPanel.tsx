@@ -9,6 +9,8 @@ import { DecisionSuggestion } from "./DecisionSuggestion";
 import { DeleteTransaction } from "./DeleteTransaction";
 import type { BankRule } from "../core/suggestions";
 import { canSaveOccurrence, formPostings, householdKind, monthlyDrafts, occurrenceKey, possibleDuplicate, remainingAmount, scheduleKey, withSchedule } from "../core/workflows";
+import { advanceOpeningDates, openingReview } from "../core/opening-dates";
+import { OpeningDatePanel } from "./OpeningDates";
 import { AiEntry } from "./AiEntry";
 import { App, Notice } from "obsidian";
 import { getLanguage, t, tFormat, tAccount } from "../i18n";
@@ -357,7 +359,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         !(Number(debitEntries[0].amount) > 0))) {
       return void new Notice(t("household.invalid"));
     }
-    if (!txnDate || postings.some((p) => !ledger.accounts.some((a) => a.name === p.account && activeOn(a, txnDate)))) {
+    if (!txnDate || postings.some((p) => !ledger.accounts.some((a) => a.name === p.account && (!a.closeDate || txnDate <= a.closeDate)))) {
       return void new Notice(t("txn.invalid"));
     }
 
@@ -410,9 +412,19 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
       if (duplicate && !await store.confirm(tFormat("txn.duplicate", duplicate.date, duplicate.payee ?? "", duplicate.narration))) return;
     }
 
+    let base = ledger;
+    const { rows, blocked } = openingReview(ledger, fiscalPeriod, txn);
+    if (rows.length) {
+      if (blocked) throw new Error(t(blocked));
+      const changes = rows.map(row => tAccount(row.name) + " · " + row.openDate + " → " + txnDate);
+      if (!await store.confirm([t("opening.confirm"), ...changes].join("\n"))) return;
+      const adjusted = advanceOpeningDates(ledger, fiscalPeriod, txn);
+      if (!adjusted) throw new Error(t("file.changed"));
+      base = adjusted;
+    }
     const save = (path: string) => {
       txn.metadata = mergeTransactionMetadata(txn.metadata, txnNote, path);
-      const updated = editingId ? updateTransaction(ledger, editingId, txn) : addTransaction(ledger, txn);
+      const updated = editingId ? updateTransaction(base, editingId, txn) : addTransaction(base, txn);
       return saveLedger(updated, split ? { before: original, after: txn } : undefined);
     };
     if (typeof attachment === "string") {
@@ -456,7 +468,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
         <select value={current.account} onChange={e => handleEntryChange(side, 0, "account", e.currentTarget.value)}>
           <option value="">{t("ledger.selectAccount")}</option>
           {ledger.accounts.filter(a => (type ? a.type === type : a.type === "Assets" || a.type === "Liabilities")
-            && activeOn(a, txnDate) && (!a.currencies.length || a.currencies.includes(settings.defaultCurrency)))
+            && (!a.closeDate || txnDate <= a.closeDate) && (!a.currencies.length || a.currencies.includes(settings.defaultCurrency)))
             .map(a => <option key={a.name} value={a.name}>{tAccount(a.name)}</option>)}
         </select>
       </label>;
@@ -1311,7 +1323,7 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
           <Icon name="template" size={17} />{t("template.use")}
         </button>
         {!!api.aiProviders?.length && <AiEntry nextReceipt={nextReceipt} app={api.app} providers={api.aiProviders} decisions={decisions}
-          context={{ household, accounts: ledger.accounts, currency: settings.defaultCurrency, defaultDate, today, ...fiscalPeriod }}
+          context={{ household, reviewOpeningDates: true, accounts: ledger.accounts, currency: settings.defaultCurrency, defaultDate, today, ...fiscalPeriod }}
           source={store.receipt} consumeSource={() => setState({ receipt: undefined })}
           lastModel={api.lastModel} remember={model => api.storage.set("lastModel", model)}
           onDraft={(draft, file, source) => {
@@ -1432,7 +1444,10 @@ export function LedgerPanel({ api }: { api: PluginAPI }) {
 
       {ledger.errors.length > 0 && (
         <div className="accounting-errors">
-          {ledger.errors.slice(0, 5).map((e, i) => (
+          {ledger.errors.some(e => e.messageKey === "error.beforeOpen") &&
+            <OpeningDatePanel ledger={ledger} period={fiscalPeriod} edit={txn => loadForm(txn, false)}
+              save={saveLedger} providers={api.aiProviders} lastModel={api.lastModel} />}
+          {ledger.errors.filter(e => e.messageKey !== "error.beforeOpen").slice(0, 5).map((e, i) => (
             <div key={i} className={`accounting-error accounting-error-${e.severity}`}>
               <span>{formatLedgerErrorMessage(e)}</span>
               {e.messageKey === "error.balanceAssertion" && (

@@ -77,6 +77,16 @@ Start with the date, payee and narration, then fill in debits and credits. Enter
 - **Save** returns to Bookkeeping.
 - **Save & next** is available for new transactions. After a successful save it keeps the date and clears the other fields, including the attachment. A failed save or a canceled duplicate confirmation leaves the transaction open for correction.
 
+### Transactions before account opening
+
+An opening date is the first day an account can be used in the ledger. A March 17 purchase may flag two accounts if you set up Supplies and Ordinary Deposit on April 6.
+
+- If the receipt and payment account match, choose **Looks right**. Only the listed opening dates move back to March 17. The purchase date, amounts and other accounts stay unchanged.
+- Choose **Edit** to open the original entry. Nothing changes until you save. The form confirms any opening date changes before saving, including for AI drafts.
+- Where available, **Ask AI for help** sends account types, transaction and opening dates, and counts of accounts opened together. The model cannot change the ledger.
+
+Entries outside the fiscal year or with ambiguous opening directives require manual review. Check the year and the source file.
+
 ## Household ledgers and shared expenses
 
 Choose **Create ledger → Ledger type → Household**. You can use it on its own or alongside an existing sole proprietor ledger. The suggested paths are `accounting/household/2026.beancount` for household records and `accounting/2026.beancount` for business records. Switch tabs to change the destination. The two types use separate transaction templates. Reports and year-end close work per file.

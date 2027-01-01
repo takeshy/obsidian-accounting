@@ -31,6 +31,11 @@ export function writeLedger(doc: ReturnType<typeof readLedger>, next: LedgerData
     const previous = formatDirective(before, decimals);
     const value = after && formatDirective(after, decimals);
     if (value === previous) return raw;
+    // Moving an opening date must preserve spacing, currencies and inline comments verbatim.
+    if (before.type === "open" && after?.type === "open" && previous.slice(10) === value?.slice(10)
+        && raw.trimStart().startsWith(before.date)) {
+      return raw.replace(before.date, after.date);
+    }
     if (JSON.stringify(tokens(raw)) !== JSON.stringify(tokens(previous))) {
       throw new Error("This entry contains additional syntax or comments. Edit it in the source file to preserve them.");
     }

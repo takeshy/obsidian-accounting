@@ -904,6 +904,25 @@ h3 .accounting-book-label { margin-left: 8px; vertical-align: middle; }
 }
 .accounting-posting-amount .accounting-tooltip { left: auto; right: 0; }
 .accounting-tooltip-content, .accounting-template-error { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.accounting-opening {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--ac-surface);
+  border: 1px solid var(--ac-border);
+  overflow-wrap: anywhere;
+}
+.accounting-opening > strong, .accounting-opening [role="alert"] { color: var(--ac-bad); }
+.accounting-opening-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.accounting-opening + .accounting-opening { margin-top: 8px; }
+.accounting-opening fieldset, .accounting-opening fieldset label { display: grid; min-width: 0; gap: 7px; }
+.accounting-opening fieldset { background: var(--ac-soft); padding: 10px; margin: 0; border: none; border-radius: 8px; }
+.accounting-opening :is(select, input:not([type=checkbox])) { width: 100%; min-width: 0; }
+.accounting-opening button { white-space: normal; height: auto; }
+.accounting-opening summary { color: var(--ac-accent); cursor: pointer; }
+.accounting-opening small { color: var(--ac-muted); font-size: 12px; }
 .accounting-errors { margin-top: 12px; }
 .accounting-error, .accounting-template-error, .accounting-diagnostics-item {
   padding: 9px 12px;

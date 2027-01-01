@@ -74,17 +74,48 @@ async function readReceipt(file: File): Promise<Receipt> {
 
 interface Choice { provider: AiProvider; model: Model; label: string }
 
+export function useModelPicker(providers: AiProvider[], lastModel?: string, busy = false) {
+  const [models, setModels] = React.useState<Choice[]>();
+  const [model, setModel] = React.useState("");
+  const choice = model === "" ? undefined : models?.[Number(model)];
+  React.useLayoutEffect(() => {
+    let mounted = true;
+    void Promise.all(providers.map(provider => provider.listModels().then(
+      items => items.filter(m => usableModel(provider, m, Platform.isMobile)).map(model => ({ provider, model })),
+      () => [],
+    ))).then(lists => {
+      if (!mounted) return;
+      const several = providers.length > 1;
+      const available = lists.flat().map(({ provider, model }) => ({
+        provider, model, label: several ? `${model.name} (${providerName(provider)})` : model.name,
+      }));
+      setModels(available);
+      const previous = available.findIndex(m => m.provider.id + ":" + m.model.id === lastModel);
+      if (previous >= 0) setModel(String(previous));
+      else if (available.length === 1) setModel("0");
+    });
+    return () => { mounted = false; };
+  }, [providers]);
+  return { choice, picker: <>
+      <label>{t("ai.model")}
+        <select value={model} disabled={busy || !models?.length} onChange={e => setModel(e.currentTarget.value)}>
+          <option value="">{models ? t("ai.select") : t("ai.loading")}</option>
+          {models?.map((m, i) => <option key={`${m.provider.id}:${m.model.id}`} value={String(i)}>{m.label}</option>)}
+        </select>
+      </label>
+      {models?.length === 0 && <div role="alert">{t("ai.noModels")}</div>}
+  </> };
+}
+
 function AiForm({ app, providers, context, onDraft, close, source, lastModel, remember, checkDuplicate, decisions }: Props & {
   app: App; close: () => void; checkDuplicate: (attachment: string | File, signal: AbortSignal) => Promise<boolean>;
 }) {
   const [original, setOriginal] = React.useState(source);
-  const [models, setModels] = React.useState<Choice[]>();
-  const [model, setModel] = React.useState("");
-  const choice = model === "" ? undefined : models?.[Number(model)];
   const [input, setInput] = React.useState("");
   const [file, setFile] = React.useState<File>();
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const { choice, picker: modelPicker } = useModelPicker(providers, lastModel, busy);
   const [classify, setClassify] = React.useState(!!decisions);
   const description = React.useRef<HTMLTextAreaElement>(null);
   const picker = React.useRef<HTMLInputElement>(null);
@@ -106,25 +137,7 @@ function AiForm({ app, providers, context, onDraft, close, source, lastModel, re
   const request = React.useRef<AbortController | null>(null);
   React.useLayoutEffect(() => {
     description.current?.focus();
-    let mounted = true;
-    void Promise.all(providers.map(provider => provider.listModels().then(
-      items => items.filter(m => usableModel(provider, m, Platform.isMobile)).map(model => ({ provider, model })),
-      () => [],
-    ))).then(lists => {
-      if (!mounted) return;
-      const several = providers.length > 1;
-      const available = lists.flat().map(({ provider, model }) => ({
-        provider, model, label: several ? `${model.name} (${providerName(provider)})` : model.name,
-      }));
-      setModels(available);
-      const previous = available.findIndex(m => m.provider.id + ":" + m.model.id === lastModel);
-      if (previous >= 0) setModel(String(previous));
-      else if (available.length === 1) setModel("0");
-    });
-    return () => {
-      mounted = false;
-      request.current?.abort();
-    };
+    return () => request.current?.abort();
   }, [providers]);
 
   async function generate() {
@@ -158,13 +171,7 @@ function AiForm({ app, providers, context, onDraft, close, source, lastModel, re
 
   return (
     <div className="accounting-ai" {...receiptEvents(attach, err => setError(err.message), busy)}>
-      <label>{t("ai.model")}
-        <select value={model} disabled={busy || !models?.length} onChange={e => setModel(e.currentTarget.value)}>
-          <option value="">{models ? t("ai.select") : t("ai.loading")}</option>
-          {models?.map((m, i) => <option key={`${m.provider.id}:${m.model.id}`} value={String(i)}>{m.label}</option>)}
-        </select>
-      </label>
-      {models?.length === 0 && <div role="alert">{t("ai.noModels")}</div>}
+      {modelPicker}
       <label>{t("ai.description")}
         <textarea ref={description} rows={3} value={input} placeholder={t("ai.example")} disabled={busy}
           onChange={e => setInput(e.currentTarget.value)} />

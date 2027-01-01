@@ -290,6 +290,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "「科目を開設」を押し、勘定科目種別で「費用」を選びます。",
         "勘定科目名に Books と入力し、最初に使う日以前の開設日を指定して「保存」を押します。帳簿には Expenses:Books と記録されます。",
+        "開設日より前の取引が表示されたら、日付と支払方法を確認します。後から登録した科目なら「問題ない」で対象の開設日だけを早めます。「修正」で取引の入力画面を開きます。AIへの相談だけでは帳簿は変わりません。",
         "「勘定科目一覧」で科目名を押すと、その科目の元帳を開けます。鉛筆からは名前を変更できます。",
       ],
       tip: "入力時に目的の科目が見つからないときは「全勘定科目を表示」をオンにし、取引日が開設日以降か確認してください。",
@@ -581,6 +582,7 @@ export const chapters: Record<"ja" | "en", Chapter[]> = {
       steps: [
         "Click Add account and choose Expenses as the account type.",
         "Enter Books and choose an opening date on or before the first transaction. Click Save to add Expenses:Books.",
+        "If an entry predates an account, check its date and payment method. Looks right moves the listed opening dates back to that entry. Edit opens the entry form. Asking AI for help leaves the ledger unchanged.",
         "Open Accounts and click an account to view its ledger. Use the pencil to rename it.",
       ],
       tip: "If you cannot find an account when recording a transaction, select Show all accounts and check the opening date.",

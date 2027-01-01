@@ -162,6 +162,9 @@ export function validate(ledger: LedgerData): LedgerError[] {
       }
       if (account && txn.date < account.openDate) {
         errors.push({
+          messageKey: "error.beforeOpen",
+          messageArgs: [p.account, account.openDate, txn.date],
+          transactionId: txn.id,
           message: `Account "${p.account}" opens on ${account.openDate} but was used on ${txn.date}`,
           severity: "error",
         });

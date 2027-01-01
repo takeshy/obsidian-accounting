@@ -1,6 +1,5 @@
 import Big from "big.js";
 import { amountFields, decimalAmount } from "../core/amount";
-import { activeOn } from "../core/ledger";
 import { foodLabel, isFood, withPostingTag } from "../core/posting-tags";
 import { getLanguage, t, tAccount } from "../i18n";
 import { Account, Posting, TAX_CATEGORIES } from "../types";
@@ -8,6 +7,8 @@ import type { AiProvider, Receipt } from "./providers";
 import type { DecisionClient, DecisionLine } from "./decisions";
 
 export interface JournalContext {
+  /** Only for entry forms that request explicit consent before moving opening dates. */
+  reviewOpeningDates?: boolean;
   household?: boolean;
   accounts: Account[];
   currency: string;
@@ -115,7 +116,8 @@ export function parseDraft(raw: string, context: JournalContext, receipt = false
     return values.map((item: unknown) => {
       if (!item || typeof item !== "object" || !("account" in item) || !("amount" in item)) invalid();
       const account = context.accounts.find(a => a.name === item.account);
-      if (!account || !activeOn(account, date)) throw new Error(t("ai.account"));
+      if (!account || (account.closeDate && date > account.closeDate) ||
+          (date < account.openDate && !context.reviewOpeningDates)) throw new Error(t("ai.account"));
       if ((account.currencies.length && !account.currencies.includes(context.currency)) ||
           ("currency" in item && item.currency !== context.currency)) throw new Error(t("ai.currency"));
       const amount = positiveDecimal(item.amount);

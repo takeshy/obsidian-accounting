@@ -102,6 +102,15 @@ describe("AI entry validation", () => {
     expect(() => parseDraft(value, context)).toThrow();
   });
 
+  it("allows early entries only with an opening date review and still rejects closed accounts", () => {
+    const review = { ...context, reviewOpeningDates: true };
+    const accounts = context.accounts.map(a => a.name === credit.account ? { ...a, openDate: "2026-07-01" } : a);
+    expect(parseDraft(raw, { ...review, accounts }).date).toBe(result.date);
+    const closed = accounts.map(a => a.name === debit.account ? { ...a, closeDate: "2026-05-01" } : a);
+    expect(() => parseDraft(raw, { ...review, accounts: closed })).toThrow();
+    expect(() => parseDraft(raw, { ...review, accounts: accounts.filter(a => a.name !== credit.account) })).toThrow();
+  });
+
   it("rejects inactive accounts and incompatible currencies", () => {
     for (const change of [{ openDate: "2026-07-01" }, { closeDate: "2026-05-01" }, { currencies: ["USD"] }]) {
       const accounts = context.accounts.map(a => a.name === credit.account ? { ...a, ...change } : a);

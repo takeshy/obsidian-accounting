@@ -180,6 +180,7 @@ export interface LedgerData {
 
 /** Ledger error */
 export interface LedgerError {
+  transactionId?: string;
   directiveIndex?: number;
   line?: number;
   message: string;
